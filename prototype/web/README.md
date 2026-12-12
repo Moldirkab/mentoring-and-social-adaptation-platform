@@ -1,74 +1,65 @@
 # Web Prototype — Developer Guide
 
-This folder contains the editable React source code of the Guiding Star prototype.
+This folder contains the editable frontend source code of Guiding Star, built with **React, TypeScript, and Vite**.
+
+The application uses a mock API and sample data to demonstrate the main workflows before backend integration.
 
 ## Requirements
 
 - Node.js 20.19 or newer
 - npm
 
-## Installation
+## Installation and Running
 
-From the project root, navigate to this folder:
+From the repository root:
 
 ```bash
 cd prototype/web
-```
-
-Install dependencies:
-
-```bash
 npm install
-```
-
-## Run the Development Server
-
-```bash
 npm run dev
 ```
 
-Open the local URL displayed in the terminal (usually http://localhost:5173).
+Open the local address displayed in the terminal (usually `http://localhost:5173`).
 
 ## Available Commands
 
-| Command           | Description                                            |
-| ----------------- | ------------------------------------------------------ |
-| `npm run dev`     | Start the development server                           |
-| `npm run build`   | Type-check and build the application                   |
-| `npm run preview` | Preview the production build                           |
-| `npm test`        | Run tests                                              |
-| `npm run check`   | Run all checks, including tests and translation checks |
+| Command              | Description              |
+| -------------------- | ------------------------ |
+| `npm run dev`        | Start development server |
+| `npm run build`      | Build production version |
+| `npm run preview`    | Preview production build |
+| `npm test`           | Run automated tests      |
+| `npm run check:i18n` | Check translations       |
+| `npm run check`      | Run all project checks   |
 
 ## Demo Accounts
 
-All accounts use the password: `prince2026`.
+Password: `prince2026`
 
-| Role        | Email           |
-| ----------- | --------------- |
-| Mentee      | erlan@demo.kz   |
-| Mentor      | daniyar@demo.kz |
-| Coordinator | aigerim@demo.kz |
+| Role        | Email             |
+| ----------- | ----------------- |
+| Mentee      | `erlan@demo.kz`   |
+| Mentor      | `daniyar@demo.kz` |
+| Coordinator | `aigerim@demo.kz` |
+
+Demo data can be reset through **Profile → Prototype settings**.
 
 ## Project Structure
 
-```text
-src/
-├── api/          # Mock API, sample data and matching
-├── components/   # Reusable UI components
-├── i18n/         # Internationalization logic
-├── locales/      # Russian, Kazakh and English translations
-├── pages/        # Application pages
-├── state/        # Application state management
-└── styles/       # Global styles
+- `src/api/` — mock API, sample data, and matching logic.
+- `src/components/` — reusable UI components.
+- `src/pages/` — application pages.
+- `src/i18n/` and `src/locales/` — language support and translations.
+- `src/state/` — application state management.
+- `src/styles/` — global styles.
+- `tests/` — automated tests.
 
-tests/            # Unit and UI tests
-public/           # Static assets
-```
+## Technical Notes
 
-## Important Notes
+- Uses React Router for client-side navigation.
+- Supports Russian, Kazakh, and English.
+- Uses browser `localStorage` for demo data.
+- Does not connect to a real backend or database.
+- The production build is generated in `dist/`.
 
-- The prototype uses mock data stored in browser `localStorage`.
-- No real backend, authentication server or external messaging service is connected.
-- Demo data can be reset through **Profile → Prototype settings**.
-
-See the main [`prototype/README.md`](../README.md) for instructions on running the ready-to-use prototype without installing dependencies.
+For instructions on running the ready-to-use static version, see [`../README.md`](../README.md).

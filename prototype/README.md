@@ -1,34 +1,66 @@
-# Guiding Star — Prototype
+# Guiding Star — Interactive Prototype
 
-Guiding Star is an interactive frontend prototype of a mentoring and social adaptation platform for children from orphanages and graduates of boarding schools.
+Interactive frontend prototype of the diploma project **"Development of a mentoring and social adaptation platform for children from orphanages and graduates of boarding schools."**
 
-## Requirements
+This folder contains a ready-to-run static build. No Node.js, npm, or internet connection is required.
 
-- A modern web browser (Chrome, Firefox, Safari or Edge).
-- No additional installation is required to run the built prototype.
+## Contents
+
+- `index.html` — application entry point.
+- `app.js` — application logic, demo data, and translations.
+- `styles.css` — application styles.
+- `fonts/` — local font files.
+- `favicon.svg` — browser icon.
+- `web/` — editable React + TypeScript source code.
+
+Keep all static files together.
 
 ## How to Run
 
-1. Download or clone the repository.
-2. Navigate to the `prototype/` folder.
-3. Open `index.html` in your browser.
+**Option 1: Open directly**
 
-Alternatively, run a local server from the `prototype/` folder:
+Open `index.html` in your browser.
+
+**Option 2: Use a local server**
+
+Open a terminal in this folder and run:
 
 ```bash
 python3 -m http.server 8000
 ```
 
-Then open http://localhost:8000 in your browser.
+Then visit `http://localhost:8000`.
+
+Press `Ctrl+C` to stop the server.
 
 ## Demo Accounts
 
-All demo accounts use the password: `prince2026`
+Password for all accounts: **`prince2026`**
 
-| Role        | Email           |
-| ----------- | --------------- |
-| Mentee      | erlan@demo.kz   |
-| Mentor      | daniyar@demo.kz |
-| Coordinator | aigerim@demo.kz |
+| Role        | Email             |
+| ----------- | ----------------- |
+| Mentee      | `erlan@demo.kz`   |
+| Mentor      | `daniyar@demo.kz` |
+| Coordinator | `aigerim@demo.kz` |
 
-The prototype uses simulated data and does not require a backend.
+## Main Features
+
+- Mentor registration and application approval.
+- Mentor recommendations and matching.
+- Mentoring pair management.
+- Goals, lessons, and progress tracking.
+- Meetings and chat.
+- Problem reporting and notifications.
+- Russian, Kazakh, and English interfaces.
+
+## Prototype Limitations
+
+This is a frontend-only prototype. It uses sample data stored in browser `localStorage`. Authentication, matching, chat, and notifications are simulated. There is no real backend, database, or communication between devices.
+
+Use **Reset demo data** in the application to restore the initial sample data.
+
+## Editable Source
+
+The React source code and development instructions are available in [`web/README.md`](web/README.md).
+
+**Project status:** Interactive frontend prototype.
