@@ -112,3 +112,25 @@ change needed to connect the real backend.
 `app.js` and `styles.css` are a compiled (minified) build of the prototype, written in
 React + TypeScript. You do not need Node.js or any of the original source to run or show it:
 the files in this folder are complete.
+
+The editable source code and build configuration are in [`web/`](web/README.md):
+
+| Path                                               | Contents                                                          |
+| -------------------------------------------------- | ----------------------------------------------------------------- |
+| `web/src/pages/`                                   | One React component per screen (sign-in, matching, chat, …)       |
+| `web/src/components/`                              | Shared UI: layout, dialogs, form fields, illustrations            |
+| `web/src/api/`                                     | `MockApi`, demo data (`seed.ts`) and the matching algorithm       |
+| `web/src/locales/`                                 | Russian, Kazakh and English texts                                 |
+| `web/src/styles/global.css`                        | All styles                                                        |
+| `web/tests/`                                       | Unit and UI tests (Vitest + Testing Library)                      |
+| `web/package.json`, `vite.config.ts`, `tsconfig.json` | Dependencies, scripts and build configuration (Vite + TypeScript) |
+
+To work on the source (requires Node.js 20.19+):
+
+```bash
+cd prototype/web
+npm install
+npm run dev      # development server at http://localhost:5173
+npm test         # run the tests
+npm run build    # type check and production build into web/dist/
+```
