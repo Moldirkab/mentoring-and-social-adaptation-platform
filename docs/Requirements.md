@@ -18,15 +18,21 @@ A mandatory (M) requirement counts as fulfilled only when every part of its acce
 
 ### 1.2 Roles
 
+### 1.2 Roles
+
 | Role | Who | Key constraint |
 |---|---|---|
-| **Mentee (minor)** | Orphanage resident or boarding school graduate aged 14–17 | Account is created only by a coordinator, after guardian or institution consent is recorded |
-| **Mentee (adult)** | Graduate aged 18–23 | May self-register; activated by a coordinator of their organisation |
-| **Mentor** | Adult volunteer (18+) | States: `applicant` → `under_review` → `approved` / `rejected` / `suspended`. Only `approved` mentors can be matched or contacted |
-| **Coordinator** | Staff of a partner NGO or orphanage | Sees only the data of their own organisation; makes every pairing decision |
-| **Administrator** | Technical administrator of the platform | Manages organisations, accounts and settings; does not read chat content |
+| Mentee (minor) | Orphanage resident or boarding school student aged 10–17 | Account is created only by orphanage / boarding school staff; the child's consent is recorded |
+| Mentee (adult) | Graduate aged 18–23 | May self-register; activated by a coordinator of their organisation |
+| Mentor | Adult volunteer (18+), citizen of Kazakhstan | States: `applicant` → `under_review` → `approved` / `rejected` / `suspended`. Only `approved` mentors can be matched or contacted. One mentor works with one mentee at a time |
+| Coordinator | Staff of a partner NGO | Sees only the data of their own organisation; verifies mentors, proposes matches and monitors pairs. Does not activate a pair for a minor alone |
+| Orphanage / boarding school staff | Staff of the child's institution | Registers minor mentees, uploads the child's and the institution's consent, follows the child's pair. No pair for a minor without their consent |
+| Guardianship officer | Representative of the guardianship body | Uploads the home inspection and conclusion, gives consent to a pair, registers the three-party agreement. Legal decision-maker for pair activation |
+| Administrator | Technical administrator of the platform | Manages organisations, accounts and settings; does not read chat content |
 
-Each user has exactly one role. A user belongs to exactly one organisation, except the administrator.
+Each user has exactly one role. A user belongs to exactly one organisation, except the administrator and the guardianship officer.
+
+
 
 ## 2. Functional requirements
 
