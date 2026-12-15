@@ -1,0 +1,56 @@
+@startuml architecture
+title Initial architecture (MSAP-10, v3): layers and deployment, 3 services
+skinparam shadowing false
+skinparam defaultFontName Arial
+skinparam ArrowColor #444444
+skinparam ranksep 55
+
+actor "Users\n(mentee child, graduate, mentor,\ncoordinator, orphanage staff, admin)" as U
+
+rectangle "1. Presentation layer" #E8F1FB {
+  node "Web container (nginx)" {
+    component "React SPA\n(browser, mobile 360 px+)" as SPA
+  }
+}
+
+node "Docker Compose host" {
+  rectangle "2. Edge (public network)" #FFF7D6 {
+    component "Traefik API Gateway\nTLS, routing by labels,\nForwardAuth, rate limit,\ncorrelation ID" as GW
+  }
+
+  rectangle "3. Service layer (internal network, gRPC + mTLS)" #EEF7EA {
+    component "Identity & Vetting\nidentity-vetting/" as IDV
+    component "Matching & Pairs\nmatching-pairs/" as MP
+    component "Engagement & Safety\nengagement-safety/" as ES
+    note bottom of MP : each service = FastAPI (REST)\n+ grpcio (gRPC) + outbox worker,\nown container, own DB credentials
+  }
+
+  rectangle "4. Data layer (data network)" #FDF3E6 {
+    database "PostgreSQL 16\n3 logical databases\n(pgvector in matching_db, optional)" as PG
+    storage "MinIO (S3)" as S3
+    collections "Redis\n(optional)" as REDIS
+  }
+}
+
+rectangle "External services" #F3EEF8 {
+  cloud "Embedding provider\n(optional)" as EMB
+  cloud "SMTP / SMS / push" as MAIL
+  cloud "Video service" as VIDEO
+}
+
+U --> SPA : HTTPS
+SPA --> GW : REST + WebSocket\n(HTTPS, JWT)
+GW --> IDV
+GW --> MP
+GW --> ES
+MP --> IDV : gRPC\nIsMentorApproved
+ES --> MP : gRPC\nIsPairActive
+IDV --> PG
+MP --> PG
+ES --> PG
+IDV --> S3 : mentor documents
+ES ..> REDIS : WS fan-out
+MP ..> EMB : optional AI egress\n(pseudonymised)
+ES --> MAIL
+ES --> VIDEO
+@enduml

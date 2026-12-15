@@ -1,0 +1,75 @@
+
+@startuml use-case
+title Use Case Diagram: Guiding Star
+
+left to right direction
+skinparam shadowing false
+skinparam defaultFontName Arial
+skinparam packageStyle rectangle
+skinparam linetype curved
+
+actor "User" as User
+actor "Mentee" as Mentee
+actor "Child" as Child
+actor "Graduate" as Graduate
+actor "Mentor" as Mentor
+actor "Coordinator" as Coord
+actor "Administrator" as Admin
+
+rectangle "Mentoring Platform" {
+
+  usecase "Sign in" as UC1
+  usecase "Manage profile" as UC2
+  usecase "View notifications" as UC3
+  usecase "Register mentee" as UC4
+  usecase "Apply as mentor" as UC5
+
+  usecase "Communicate" as UC6
+  usecase "Manage meetings" as UC7
+  usecase "Track goals" as UC8
+  usecase "Report problem" as UC9
+
+  usecase "Review mentor applications" as UC10
+  usecase "Match and manage pairs" as UC11
+  usecase "Manage mentees" as UC12
+  usecase "Handle complaints" as UC13
+
+  usecase "Manage users and roles" as UC14
+}
+
+' Actor inheritance
+Child --|> Mentee
+Graduate --|> Mentee
+Mentee --|> User
+Mentor --|> User
+Coord --|> User
+Admin --|> User
+
+' Common functionality
+User -- UC1
+User -- UC2
+User -- UC3
+
+' Mentee
+Mentee -- UC6
+Mentee -- UC7
+Mentee -- UC8
+Mentee -- UC9
+
+' Mentor
+Mentor -- UC5
+Mentor -- UC6
+Mentor -- UC7
+Mentor -- UC9
+
+' Coordinator
+Coord -- UC4
+Coord -- UC10
+Coord -- UC11
+Coord -- UC12
+Coord -- UC13
+
+' Administrator
+Admin -- UC14
+
+@enduml

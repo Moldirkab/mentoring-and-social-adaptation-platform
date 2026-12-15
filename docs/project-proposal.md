@@ -29,15 +29,16 @@ The extent of these problems and the specific needs of the intended users will b
 
 ### 1.2. Target Users
 
-The platform is intended for the following user groups:
-
-- **Mentees:** Young people aged 14–18 living in orphanages and graduates of boarding schools aged 18–23 who need guidance and support in preparing for independent life.
-- **Mentors:** Screened adult volunteers who provide guidance, share practical experience, and support mentees in pursuing personal and educational goals.
-- **Coordinators:** NGO representatives or institutional staff responsible for reviewing mentor applications, managing mentoring pairs, monitoring activities, and addressing reported concerns.
+- **Mentees:** Children and young people aged 10–17 living in orphanages or boarding schools, and graduates aged 18–23, who need guidance and support in preparing for independent life.
+- **Mentors:** Screened adult volunteers, citizens of Kazakhstan, who provide guidance, share practical experience, and support a mentee in pursuing personal and educational goals. One mentor works with one mentee at a time.
+- **Coordinators:** NGO representatives responsible for reviewing mentor applications, conducting interviews, proposing mentoring pairs, monitoring activities, and addressing reported concerns.
+- **Orphanage and boarding school staff:** Institution representatives who register minor mentees, upload the child's and the institution's consent, and follow the child's pair.
+- **Guardianship body officers:** Representatives of the guardianship body who inspect the mentor's home, upload the conclusion, give consent to a pair, and register the three-party agreement.
 - **Platform administrators:** Authorized users responsible for technical administration, user-role management, and platform configuration.
 
-Participation by minors will require appropriate institutional authorization, consent arrangements, and safeguarding procedures. The platform will apply role-based access and appropriate restrictions to sensitive participant information. The emphasis on security and control is consistent with needs identified in digital mentoring research [3].
+  Participation by minors requires the consent of the child, the institution and the guardianship body. A pair for a minor cannot be activated without all three. The platform records these steps and the uploaded documents; the procedures themselves remain with the responsible organisations. The platform applies role-based access and restricts sensitive participant information. The emphasis on security and control is consistent with needs identified in digital mentoring research [3].
 
+  
 ### 1.3. Project Aim
 
 The aim of this project is to design and develop a responsive web platform that supports the mentoring cycle, facilitates safe mentor–mentee communication, and enables coordinators to manage mentoring relationships and monitor participant activities. The platform's focus on social adaptation is informed by research on young people transitioning from institutional care [2].
@@ -82,11 +83,11 @@ The following functionality is planned for the project. The team will prioritize
 | ID       | Feature                         | Description                                                                                                                    |
 | -------- | ------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
 | SCOPE-01 | Registration and authentication | Allow users to sign in and access functionality according to their assigned roles.                                             |
-| SCOPE-02 | Role-based access control       | Distinguish mentees, mentors, coordinators, and platform administrators.                                                       |
-| SCOPE-03 | Mentor applications             | Allow prospective mentors to submit applications and authorized coordinators to review them and record decisions.              |
+| SCOPE-02 | Role-based access control       | Distinguish mentees, mentors, coordinators, orphanage or boarding school staff, guardianship officers, and platform administrators. |
+| SCOPE-03 | Mentor applications             | Allow prospective mentors to submit an application with a document checklist, and coordinators and guardianship officers to record each vetting step (documents, interview, training certificate, home inspection, decision). |
 | SCOPE-04 | Participant profiles            | Store relevant information, including interests, goals, availability, and areas of support.                                    |
 | SCOPE-05 | Mentor–mentee matching          | Generate recommendations based on relevant attributes, such as interests, location, and availability.                          |
-| SCOPE-06 | Coordinator-controlled pairing  | Allow coordinators to review recommendations and make final pairing decisions.                                                 |
+| SCOPE-06 | Pair activation with consent    | Coordinators propose a pair from the recommendations. A pair for a minor becomes active only after the consent of the child, the institution and the guardianship body and a registered three-party agreement. |
 | SCOPE-07 | Messaging                       | Provide communication between approved participants, with disclosed coordinator oversight and appropriate access restrictions. |
 | SCOPE-08 | Problem reporting               | Allow users to report concerns or inappropriate behavior for coordinator review.                                               |
 | SCOPE-09 | Meeting management              | Support meeting scheduling and recording meeting notes, subject to role-based permissions.                                     |
@@ -98,7 +99,7 @@ The following functionality is planned for the project. The team will prioritize
 
 The MVP will prioritize authentication and authorization, participant profiles, mentor application review, matching recommendations, coordinator-controlled pairing, problem reporting, and essential communication. Meeting management, goals, learning tracks, and email notifications will be implemented according to the team's available time and the agreed acceptance criteria.
 
-Machine-learning-based matching will be investigated as a technical component. A transparent rule-based or weighted-scoring baseline will be established first. A machine-learning model will be evaluated if suitable data are available. Previous research has explored computational methods for mentor–mentee matching [4]. Hybrid machine-learning approaches have also been proposed for this task [5]. Synthetic data, if used, will be clearly identified and will not be presented as evidence of real-world matching effectiveness.
+Matching will first use a transparent rule-based and weighted-scoring approach with filters on interests, location and availability. A machine-learning component is optional and will be added and evaluated against this baseline only if suitable data are available. Previous research has explored computational methods for mentor–mentee matching [4]. Hybrid machine-learning approaches have also been proposed for this task [5]. Synthetic data, if used, will be clearly identified and will not be presented as evidence of real-world matching effectiveness.
 
 ### 2.2. Out of Scope
 
@@ -110,7 +111,8 @@ The following features are excluded from the planned MVP:
 | OUT-02 | Integration with government systems                           | Such integration requires external authorization, access to appropriate interfaces, and additional coordination. |
 | OUT-03 | Donations and payment processing                              | Financial transactions are not required for the core mentoring workflow.                                         |
 | OUT-04 | Psychological diagnosis or automated mental-health assessment | These functions require specialized expertise, validation, and safeguards beyond the project's scope.            |
-| OUT-05 | Automatic mentor approval or final pairing                    | Mentor approval and final matching decisions will remain under authorized coordinator control.                   |
+| OUT-05 | Automatic mentor approval or automatic pairing | Mentor approval and pair activation remain with authorized people (coordinator, institution, guardianship body). |
+| OUT-06 | Electronic signature and e-government integration (eGov, NCALayer) | Requires external authorization; signed documents are uploaded as files. |
 
 Features excluded from the MVP may be considered in future development, but they will not be treated as required deliverables for the initial implementation.
 
