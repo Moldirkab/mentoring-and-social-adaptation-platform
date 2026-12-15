@@ -1,5 +1,5 @@
 @startuml components
-title Component diagram (MSAP-10, v2): microservices, 5 services + API gateway
+title Component diagram (MSAP-10, v4): 3 services + API gateway
 skinparam componentStyle uml2
 skinparam shadowing false
 skinparam defaultFontName Arial
@@ -7,9 +7,11 @@ skinparam ArrowColor #444444
 skinparam nodesep 35
 skinparam ranksep 70
 
-actor "Mentee" as Mentee
+actor "Mentee (Child)" as Child
+actor "Graduate" as Grad
 actor "Mentor" as Mentor
 actor "Coordinator" as Coord
+actor "Orphanage staff" as Staff
 actor "Administrator" as Admin
 
 package "Frontend" {
@@ -19,58 +21,53 @@ package "Frontend" {
 component "API Gateway\n(Traefik: TLS, routing,\nForwardAuth, rate limit)" as GW
 
 package "Backend services (Python 3.12, FastAPI + grpcio)" {
-  component "Identity & Access\nauth, roles, consent,\norganisations, audit log" as IAM
-  component "Profile & Core Management\nprofiles, applications,\nmentor verification, search" as PROF
-  component "Mentoring & Progress\npairs, meetings, goals,\ncomplaints, dashboard" as MENT
-  component "Communication & Signaling\nchat, notifications,\nvideo signaling" as COMM
-  component "AI Matching\nfilters -> weighted score ->\nembeddings -> top-5\n(does NOT create matches)" as AI
+  component "Identity & Vetting Service\nidentity-vetting/\nregistration, login, JWT, RBAC,\nroles, consent, mentor applications,\nverification, approve / reject,\naccount management" as IDV
+  component "Matching & Pairs Service\nmatching-pairs/\nmentee and mentor profiles,\nrule-based matching (optional AI),\npair lifecycle: approve, pause, end,\ngoals and progress, meetings" as MP
+  component "Engagement & Safety Service\nengagement-safety/\nchat, reminders, notifications,\nproblem and incident reports,\nsafety monitoring,\nengagement metrics" as ES
 }
 
 package "Data (PostgreSQL 16, database per service)" {
   database "identity_db" as DB1
-  database "profile_db" as DB2
-  database "mentoring_db" as DB4
-  database "communication_db" as DB5
-  database "matching_db\n(+ pgvector)" as DB3
+  database "matching_db\n(+ pgvector, optional)" as DB2
+  database "engagement_db" as DB3
 }
 
 storage "Object storage\n(S3 / MinIO)" as S3
-cloud "Embedding provider\n(self-hosted preferred)" as EMB
+cloud "Embedding provider\n(optional, self-hosted preferred)" as EMB
 cloud "Email (SMTP)\nSMS / push" as MAIL
 cloud "Video service" as VIDEO
 
-Mentee --> Client
+Child --> Client
+Grad --> Client
 Mentor --> Client
 Coord --> Client
+Staff --> Client
 Admin --> Client
 
 Client --> GW : REST (OpenAPI) + WebSocket\nHTTPS + JWT
 
-GW --> IAM : ForwardAuth
-GW --> PROF : REST
-GW --> MENT : REST
-GW --> COMM : REST / WebSocket
+GW --> IDV : REST + ForwardAuth
+GW --> MP : REST
+GW --> ES : REST / WebSocket
 
-MENT -left-> PROF : gRPC\nIsMentorVerified
-MENT --> AI : gRPC\nGetRecommendations
-PROF ..> AI : outbox: ProfileUpdated\n(pseudonymised)
-MENT ..> COMM : outbox: PairCreated,\nMeetingReminder
+MP --> IDV : gRPC\nIsMentorApproved
+ES --> MP : gRPC\nIsPairActive
+MP ..> ES : outbox: PairCreated,\nMeetingScheduled
+ES ..> MP : outbox: ComplaintSubmitted\n(pause pair)
 
-IAM --> DB1
-PROF --> DB2
-MENT --> DB4
-COMM --> DB5
-AI --> DB3
+IDV --> DB1
+MP --> DB2
+ES --> DB3
 
-PROF --> S3 : documents
-AI --> EMB : only AI egress
-COMM --> MAIL
-COMM --> VIDEO : links, signaling
+IDV --> S3 : mentor documents
+MP ..> EMB : optional, only AI egress\n(pseudonymised)
+ES --> MAIL
+ES --> VIDEO : links, signaling
 
 legend right
   solid arrow between services = synchronous gRPC (deadline, mTLS)
   dashed arrow = event via transactional outbox, delivered over gRPC
-  ComplaintSubmitted: Communication -> Mentoring (outbox)
+  Matching runs rule-based; AI recommendations are optional
   role and organisation travel in the token / gRPC metadata
 endlegend
 @enduml
