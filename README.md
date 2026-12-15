@@ -29,68 +29,71 @@ To develop a web-based mentoring and social adaptation platform that facilitates
 
 ## Target Users
 
-- **Mentees:** Young people aged 14–17 living in residential care and graduates aged 18–23 transitioning to independent living.
-- **Mentors:** Screened adult volunteers aged 18 or older who provide guidance and support.
-- **Coordinators:** NGO or residential-care staff who verify mentors, approve matches, handle complaints, and monitor progress.
-- **Administrators:** Users responsible for managing platform accounts, organisations, roles, and settings.
+The platform has six user types:
 
-Accounts for minors must be created by a coordinator after the required consent is recorded. Mentors must be approved before they can be matched.
+- **Mentee (Child):** A resident of an orphanage or boarding school aged 10–17. The account is created by orphanage staff.
+- **Graduate:** A graduate aged 18–23 transitioning to independent living. May self-register; activated by a coordinator.
+- **Mentor:** A screened adult volunteer aged 18 or older who provides guidance and support. One mentor works with one mentee at a time.
+- **Coordinator:** NGO staff who verify mentors, propose and approve pairs, handle reported problems, and monitor progress.
+- **Orphanage staff:** Institution representatives who register children, record the consent of the child and the institution, and follow the child's pair.
+- **Administrator:** A user responsible for managing platform accounts, organisations, roles, and settings.
+
+A pair for a minor is activated only after the required consent is recorded. Mentors must be approved before they can be matched.
 
 ## Planned Features
 
 - User authentication and role-based access control.
 - Mentor applications, document verification, and coordinator approval.
-- AI-assisted mentor recommendations based on compatibility criteria.
+- Rule-based mentor recommendations based on compatibility criteria, with optional AI-assisted ranking.
 - Coordinator-controlled mentor–mentee matching.
 - Supervised communication and problem reporting.
 - Meeting scheduling, meeting notes, and feedback.
 - Personalized life-skills goals and progress tracking.
 - Notifications and coordinator monitoring, including inactivity alerts.
 
-**Human oversight:** AI recommendations are advisory only. Coordinators retain final authority over mentor–mentee matching decisions.
+**Human oversight:** Recommendations, including any AI ranking, are advisory only. Coordinators retain final authority over matching decisions.
 
 ## Planned Architecture
 
-The production system is planned as five independently deployable microservices.
+The system is planned as three independently deployable microservices behind an API Gateway.
 
-| Microservice | Responsibilities |
-|---|---|
-| **Identity & Access** | Authentication, roles, permissions, and consent management |
-| **Profile & Core Management** | Mentor and mentee profiles, applications, and mentor verification |
-| **AI Matching** | Eligibility filtering, sentence embeddings, weighted compatibility scoring, and recommendations |
-| **Mentoring & Progress** | Approved matches, meetings, goals, skill tracks, and coordinator monitoring |
-| **Communication & Safety** | Messaging, notifications, complaints, and moderation |
+| Microservice            | Folder               | Responsibilities                                                                                                                                           |
+| ----------------------- | -------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Identity & Vetting**  | `identity-vetting/`  | Registration and login, JWT, role-based access, roles, consent management, mentor applications, verification and approval or rejection, account management |
+| **Matching & Pairs**    | `matching-pairs/`    | Mentee and mentor profiles, rule-based matching, optional AI recommendations, pair lifecycle (approve, pause, end), goals and progress, meetings           |
+| **Engagement & Safety** | `engagement-safety/` | Chat and messaging, reminders and notifications, problem and incident reports, safety monitoring, engagement metrics                                       |
+
+Each service has its own database (database per service).
 
 ### Inter-Service Communication
 
 - **REST over HTTPS:** Frontend-to-backend requests through the API Gateway.
 - **gRPC with Protocol Buffers:** Synchronous communication between internal services.
-- **RabbitMQ:** Asynchronous events and background processing.
+- **Transactional outbox over gRPC:** Asynchronous events between services (for example, a pair was created or a complaint was submitted).
 - **WebSockets:** Real-time chat.
 
 ## Technology Stack
 
-| Component | Planned technology |
-|---|---|
-| Architecture | Microservices |
-| Backend | Python and FastAPI |
-| Frontend | React, TypeScript, and Vite |
-| Database and vector search | PostgreSQL with pgvector |
-| ORM and migrations | SQLAlchemy 2 and Alembic |
-| API Gateway | Traefik |
-| Asynchronous messaging | RabbitMQ |
-| Real-time communication | WebSockets |
-| File storage | MinIO |
-| Containerization | Docker and Docker Compose |
-| Testing | pytest and frontend testing tools |
-| Version control | Git and GitHub |
+| Component                       | Planned technology                                   |
+| ------------------------------- | ---------------------------------------------------- |
+| Architecture                    | Microservices (3 services)                           |
+| Backend                         | Python and FastAPI                                   |
+| Frontend                        | React, TypeScript, and Vite                          |
+| Database and vector search      | PostgreSQL (pgvector only if AI matching is enabled) |
+| ORM and migrations              | SQLAlchemy 2 and Alembic                             |
+| API Gateway                     | Traefik                                              |
+| Real-time communication         | WebSockets                                           |
+| File storage                    | MinIO                                                |
+| Containerization and deployment | Docker and Docker Compose                            |
+| Testing                         | pytest and frontend testing tools                    |
+| Version control                 | Git and GitHub                                       |
 
-These technologies describe the planned production architecture. Final implementation and testing will determine whether adjustments are needed.
+These technologies describe the planned architecture. Final implementation and testing will determine whether adjustments are needed.
 
 ## Project Documentation
 
-- [Project Proposal and Scope](docs/proposal.md)
-- [Requirements Specification](docs/requirements.md)
+- [Project Proposal and Scope](docs/project-proposal.md)
+- [Requirements Specification](docs/Requirements.md)
 - [Technology Comparison](docs/technology-comparison.md)
 - [Architecture Diagrams](diagrams/)
 
@@ -100,12 +103,15 @@ Additional documentation will be added as the project progresses.
 
 ```text
 mentoring-and-social-adaptation-platform/
-├── backend/                 # Backend services
+├── services/
+│   ├── identity-vetting/    # Identity & Vetting service
+│   ├── matching-pairs/      # Matching & Pairs service
+│   └── engagement-safety/   # Engagement & Safety service
 ├── frontend/                # Web client
 ├── docs/                    # Project documentation
 ├── diagrams/                # Architecture and design diagrams
 ├── tests/                   # Automated and supporting tests
-├── prototype/               #Prototype
+├── prototype/               # Prototype
 ├── .gitignore
 └── README.md
 ```
