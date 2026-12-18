@@ -1,0 +1,31 @@
+from fastapi import Depends, FastAPI, HTTPException
+from fastapi.exceptions import RequestValidationError
+from sqlalchemy import text
+from sqlalchemy.orm import Session
+
+from app.db import get_db
+from app.errors import http_exception_handler, validation_exception_handler
+from app.routers import auth, coordinator, mentors, users
+
+app = FastAPI(
+    title="Identity & Vetting Service",
+    version="0.1.0",
+    description=(
+        "Registration, sign-in, role-based access control and mentor applications "
+        "for the mentoring and social adaptation platform."
+    ),
+)
+
+app.add_exception_handler(RequestValidationError, validation_exception_handler)
+app.add_exception_handler(HTTPException, http_exception_handler)
+
+app.include_router(auth.router)
+app.include_router(mentors.router)
+app.include_router(coordinator.router)
+app.include_router(users.router)
+
+
+@app.get("/health", tags=["health"], summary="Service and database health")
+def health(db: Session = Depends(get_db)) -> dict[str, str]:
+    db.execute(text("SELECT 1"))
+    return {"status": "ok", "database": "ok"}
