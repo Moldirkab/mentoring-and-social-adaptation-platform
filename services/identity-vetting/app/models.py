@@ -1,0 +1,202 @@
+"""Database models owned by the Identity & Vetting service."""
+
+import enum
+import uuid
+from datetime import date, datetime, timezone
+
+from sqlalchemy import JSON, Boolean, Date, DateTime, Enum, ForeignKey, Integer, String, Text, Uuid
+from sqlalchemy.orm import Mapped, mapped_column, relationship
+
+from app.db import Base
+
+
+def utcnow() -> datetime:
+    return datetime.now(timezone.utc)
+
+
+def _enum(enum_cls: type[enum.Enum], name: str, length: int = 32) -> Enum:
+    # Stored as VARCHAR with a CHECK constraint, so new values need only a small migration.
+    return Enum(
+        enum_cls,
+        name=name,
+        native_enum=False,
+        create_constraint=True,
+        length=length,
+        values_callable=lambda members: [m.value for m in members],
+    )
+
+
+class Role(str, enum.Enum):
+    MENTEE_MINOR = "MENTEE_MINOR"
+    MENTEE_GRADUATE = "MENTEE_GRADUATE"
+    MENTOR_CANDIDATE = "MENTOR_CANDIDATE"
+    MENTOR = "MENTOR"
+    NGO_COORDINATOR = "NGO_COORDINATOR"
+    SYSTEM_ADMIN = "SYSTEM_ADMIN"
+    GUARDIANSHIP_OFFICER = "GUARDIANSHIP_OFFICER"
+    ORPHANAGE_STAFF = "ORPHANAGE_STAFF"
+
+
+MENTEE_ROLES = {Role.MENTEE_MINOR, Role.MENTEE_GRADUATE}
+# Mentors do not belong to an organisation; any coordinator can review them.
+MENTOR_ROLES = {Role.MENTOR_CANDIDATE, Role.MENTOR}
+
+
+class ApplicationStatus(str, enum.Enum):
+    PENDING = "PENDING"
+    APPROVED = "APPROVED"
+    REJECTED = "REJECTED"
+    SUSPENDED = "SUSPENDED"
+
+
+class MeetingFormat(str, enum.Enum):
+    ONLINE = "ONLINE"
+    OFFLINE = "OFFLINE"
+    BOTH = "BOTH"
+
+
+class MaritalStatus(str, enum.Enum):
+    MARRIED = "MARRIED"
+    NOT_MARRIED = "NOT_MARRIED"
+
+
+class DocumentOwner(str, enum.Enum):
+    """The person a document is about. The applicant uploads both kinds."""
+
+    APPLICANT = "APPLICANT"
+    SPOUSE = "SPOUSE"
+
+
+class DocumentType(str, enum.Enum):
+    # About the applicant
+    ID_DOCUMENT = "ID_DOCUMENT"
+    CRIMINAL_RECORD_CERTIFICATE = "CRIMINAL_RECORD_CERTIFICATE"
+    HEALTH_CERTIFICATE = "HEALTH_CERTIFICATE"
+    NARCOLOGY_CERTIFICATE = "NARCOLOGY_CERTIFICATE"
+    PSYCHIATRIC_CERTIFICATE = "PSYCHIATRIC_CERTIFICATE"
+    INCOME_CERTIFICATE = "INCOME_CERTIFICATE"
+    MENTORSHIP_APPLICATION = "MENTORSHIP_APPLICATION"
+
+    # About the applicant's spouse, only for married applicants
+    SPOUSE_CONSENT = "SPOUSE_CONSENT"
+    SPOUSE_HEALTH_CERTIFICATE = "SPOUSE_HEALTH_CERTIFICATE"
+    SPOUSE_NARCOLOGY_CERTIFICATE = "SPOUSE_NARCOLOGY_CERTIFICATE"
+    SPOUSE_PSYCHIATRIC_CERTIFICATE = "SPOUSE_PSYCHIATRIC_CERTIFICATE"
+    SPOUSE_CRIMINAL_RECORD_CERTIFICATE = "SPOUSE_CRIMINAL_RECORD_CERTIFICATE"
+
+    @property
+    def owner(self) -> DocumentOwner:
+        return DocumentOwner.SPOUSE if self in SPOUSE_DOCUMENT_TYPES else DocumentOwner.APPLICANT
+
+
+SPOUSE_DOCUMENT_TYPES = frozenset(
+    {
+        DocumentType.SPOUSE_CONSENT,
+        DocumentType.SPOUSE_HEALTH_CERTIFICATE,
+        DocumentType.SPOUSE_NARCOLOGY_CERTIFICATE,
+        DocumentType.SPOUSE_PSYCHIATRIC_CERTIFICATE,
+        DocumentType.SPOUSE_CRIMINAL_RECORD_CERTIFICATE,
+    }
+)
+
+
+def expected_documents(marital_status: MaritalStatus | None) -> list[DocumentType]:
+    """Documents expected for an application: spouse documents only if the applicant is married."""
+    return [
+        t for t in DocumentType if t.owner == DocumentOwner.APPLICANT or marital_status == MaritalStatus.MARRIED
+    ]
+
+
+class Organisation(Base):
+    __tablename__ = "organisations"
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    name: Mapped[str] = mapped_column(String(200), unique=True)
+    city: Mapped[str] = mapped_column(String(100))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class User(Base):
+    __tablename__ = "users"
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    email: Mapped[str] = mapped_column(String(254), unique=True, index=True)
+    password_hash: Mapped[str] = mapped_column(String(255))
+    role: Mapped[Role] = mapped_column(_enum(Role, "user_role"))
+    organisation_id: Mapped[uuid.UUID | None] = mapped_column(
+        Uuid, ForeignKey("organisations.id"), index=True
+    )
+    first_name: Mapped[str] = mapped_column(String(100))
+    last_name: Mapped[str] = mapped_column(String(100))
+    patronymic: Mapped[str | None] = mapped_column(String(100))
+    birth_date: Mapped[date | None] = mapped_column(Date)
+    phone: Mapped[str | None] = mapped_column(String(20))
+    city: Mapped[str | None] = mapped_column(String(100))
+    is_active: Mapped[bool] = mapped_column(Boolean, default=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+    organisation: Mapped[Organisation | None] = relationship()
+    mentor_profile: Mapped["MentorProfile | None"] = relationship(back_populates="user")
+    mentor_application: Mapped["MentorApplication | None"] = relationship(back_populates="mentor")
+
+
+class MentorProfile(Base):
+    __tablename__ = "mentor_profiles"
+
+    user_id: Mapped[uuid.UUID] = mapped_column(
+        Uuid, ForeignKey("users.id", ondelete="CASCADE"), primary_key=True
+    )
+    is_citizen_kz: Mapped[bool] = mapped_column(Boolean)
+    is_permanent_resident: Mapped[bool] = mapped_column(Boolean)
+    # NULL only for mentors registered before this field existed; registration requires it.
+    marital_status: Mapped[MaritalStatus | None] = mapped_column(_enum(MaritalStatus, "marital_status"))
+    motivation: Mapped[str] = mapped_column(Text)
+    experience: Mapped[str | None] = mapped_column(Text)
+    interests: Mapped[list[str]] = mapped_column(JSON)
+    meeting_format: Mapped[MeetingFormat] = mapped_column(_enum(MeetingFormat, "meeting_format"))
+    availability: Mapped[str] = mapped_column(Text)
+
+    user: Mapped[User] = relationship(back_populates="mentor_profile")
+
+
+class MentorApplication(Base):
+    __tablename__ = "mentor_applications"
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    mentor_id: Mapped[uuid.UUID] = mapped_column(
+        Uuid, ForeignKey("users.id", ondelete="CASCADE"), unique=True
+    )
+    status: Mapped[ApplicationStatus] = mapped_column(
+        _enum(ApplicationStatus, "application_status"), default=ApplicationStatus.PENDING, index=True
+    )
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utcnow, onupdate=utcnow
+    )
+
+    mentor: Mapped[User] = relationship(back_populates="mentor_application")
+    documents: Mapped[list["MentorDocument"]] = relationship(
+        back_populates="application", order_by="MentorDocument.uploaded_at"
+    )
+
+
+class MentorDocument(Base):
+    __tablename__ = "mentor_documents"
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    application_id: Mapped[uuid.UUID] = mapped_column(
+        Uuid, ForeignKey("mentor_applications.id", ondelete="CASCADE"), index=True
+    )
+    document_type: Mapped[DocumentType] = mapped_column(_enum(DocumentType, "document_type", length=64))
+    original_filename: Mapped[str] = mapped_column(String(255))
+    content_type: Mapped[str] = mapped_column(String(100))
+    size_bytes: Mapped[int] = mapped_column(Integer)
+    storage_key: Mapped[str] = mapped_column(String(255), unique=True)
+    uploaded_by_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("users.id"))
+    uploaded_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+    application: Mapped[MentorApplication] = relationship(back_populates="documents")
+
+    @property
+    def owner(self) -> DocumentOwner:
+        return self.document_type.owner
