@@ -9,7 +9,7 @@ class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 
     database_url: str = "postgresql+psycopg://identity:identity@localhost:5433/identity_vetting"
-    jwt_secret: str = "local-development-secret-change-me"
+    jwt_secret: str  # required: no default, so the service cannot start with a publicly known secret
     jwt_algorithm: str = "HS256"
     jwt_expire_minutes: int = 15
     storage_dir: str = "./storage"
