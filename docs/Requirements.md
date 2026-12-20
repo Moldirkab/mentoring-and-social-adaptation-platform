@@ -18,19 +18,17 @@ A mandatory (M) requirement counts as fulfilled only when every part of its acce
 
 ### 1.2 Roles
 
-### 1.2 Roles
-
 | Role | Who | Key constraint |
 |---|---|---|
 | Mentee (minor) | Orphanage resident or boarding school student aged 10–17 | Account is created only by orphanage / boarding school staff; the child's consent is recorded |
 | Mentee (adult) | Graduate aged 18–23 | May self-register; activated by a coordinator of their organisation |
-| Mentor | Adult volunteer (18+), citizen of Kazakhstan | States: `applicant` → `under_review` → `approved` / `rejected` / `suspended`. Only `approved` mentors can be matched or contacted. One mentor works with one mentee at a time |
-| Coordinator | Staff of a partner NGO | Sees only the data of their own organisation; verifies mentors, proposes matches and monitors pairs. Does not activate a pair for a minor alone |
+| Mentor | Adult volunteer (18+), citizen of Kazakhstan | Application states: `pending` → `approved` / `rejected`; an approved mentor can be `suspended`. Only `approved` mentors can be matched or contacted. One mentor works with one mentee at a time. Does not belong to an organisation |
+| Coordinator | Staff of a partner NGO | Sees only the data of their own organisation, except mentors: any coordinator can review any mentor application. Verifies mentors, proposes matches and monitors pairs. Does not activate a pair for a minor alone |
 | Orphanage / boarding school staff | Staff of the child's institution | Registers minor mentees, uploads the child's and the institution's consent, follows the child's pair. No pair for a minor without their consent |
 | Guardianship officer | Representative of the guardianship body | Uploads the home inspection and conclusion, gives consent to a pair, registers the three-party agreement. Legal decision-maker for pair activation |
 | Administrator | Technical administrator of the platform | Manages organisations, accounts and settings; does not read chat content |
 
-Each user has exactly one role. A user belongs to exactly one organisation, except the administrator and the guardianship officer.
+Each user has exactly one role. A user belongs to exactly one organisation, except mentors, the administrator and the guardianship officer.
 
 
 
@@ -40,9 +38,9 @@ Each user has exactly one role. A user belongs to exactly one organisation, exce
 
 | ID | Requirement | Priority | Acceptance criterion | Verify |
 |---|---|---|---|---|
-| FR-01 | Users can register and sign in with email and password. Each account has exactly one role: mentee, mentor, coordinator or administrator. | M | Given a registered user of each role, when they sign in with valid credentials, then they receive a session and see only the navigation sections of their role (one automated test per role). Invalid credentials return a generic error that does not reveal whether the email exists. | T |
-| FR-02 | A mentee under 18 can be registered only by a coordinator. | M | Given the self-registration form, when a birth date under 18 is entered, then registration is rejected with an explanation and no account is created. Given a coordinator, when they register a 15-year-old mentee, then the account is created in the coordinator's organisation. | T |
-| FR-13 | For a mentee under 18, consent from the legal guardian or the institution is recorded before the account is activated. | M | Given a minor's account without a consent record, when anyone tries to activate it or add it to a pair, then the action is rejected. Given a consent record (who gave it, date, scanned document or reference number), activation succeeds. | T |
+| FR-01 | Users can register and sign in with email and password. Each account has exactly one of the roles in section 1.2. | M | Given a registered user of each role, when they sign in with valid credentials, then they receive a session and see only the navigation sections of their role (one automated test per role). Invalid credentials return a generic error that does not reveal whether the email exists. | T |
+| FR-02 | A mentee under 18 can be registered only by orphanage or boarding school staff. | M | Given the self-registration form, when a birth date under 18 is entered, then registration is rejected with an explanation and no account is created. Given a staff member, when they register a 15-year-old mentee, then the account is created in the staff member's institution. Given a user of any other role, the same request is rejected with 403. | T |
+| FR-13 | For a mentee under 18, the consent of the child and the institution is recorded before the account is activated. A pair for the minor becomes active only after the guardianship body's consent and the registered three-party agreement are also recorded. | M | Given a minor's account without a consent record, when anyone tries to activate it or add it to a pair, then the action is rejected. Given both consent records (who gave it, date, scanned document or reference number), account activation succeeds. Given a pair for a minor without the guardianship body's consent or the registered agreement, pair activation is rejected. | T |
 | FR-14 | Email verification and password reset by a one-time link. | M | A new self-registered account cannot sign in until the email is verified. A reset link works once and expires after 60 minutes; a second use or a late use is rejected. | T |
 | FR-15 | Users can view and edit their own profile (name, city, interests, availability, preferred language, "about me"). Birth date and role can be changed only by a coordinator or administrator. | M | Given a mentee, when they change their interests, then the change is saved and used by the next matching run. When they try to change their birth date or role through the API, then the request is rejected with 403. | T |
 | FR-16 | A coordinator can deactivate an account; the user can request deletion of their data. | S | Given a deactivated account, sign-in fails and the user disappears from matching results. A deletion request appears in the coordinator's queue and, once confirmed, personal fields are anonymised within 30 days (see NFR-11). | T |
@@ -51,8 +49,8 @@ Each user has exactly one role. A user belongs to exactly one organisation, exce
 
 | ID | Requirement | Priority | Acceptance criterion | Verify |
 |---|---|---|---|---|
-| FR-17 | Every API operation checks the user's role on the server according to the permission matrix in section 2.2.1. | M | For every endpoint, an automated test calls it as each of the five roles (minor mentee, adult mentee, mentor, coordinator, administrator) and as an unauthenticated client; 100% of the results match the matrix. | T, S |
-| FR-18 | Data is isolated by organisation and by pair: a coordinator sees only their organisation; a mentor sees a mentee only while they share an active pair. | M | Given coordinator A of organisation 1, when they request a pair, profile or chat of organisation 2 (including by changing an ID in the URL), then the response is 403 or 404 and no data is returned. Given a mentor whose pair has ended, when they open the mentee's profile, then access is denied. | T, S |
+| FR-17 | Every API operation checks the user's role on the server according to the permission matrix in section 2.2.1. | M | For every endpoint, an automated test calls it as each of the seven roles (minor mentee, adult mentee, mentor, coordinator, orphanage / boarding school staff, guardianship officer, administrator) and as an unauthenticated client; 100% of the results match the matrix. | T, S |
+| FR-18 | Data is isolated by organisation and by pair: a coordinator sees only their organisation (mentors are the exception: they have no organisation, and every coordinator sees them); a mentor sees a mentee only while they share an active pair. | M | Given coordinator A of organisation 1, when they request a pair, mentee profile or chat of organisation 2 (including by changing an ID in the URL), then the response is 403 or 404 and no data is returned. Given a mentor whose pair has ended, when they open the mentee's profile, then access is denied. | T, S |
 | FR-19 | The administrator manages organisations, coordinator accounts and role assignments. | M | Given an administrator, when they create an organisation and a coordinator for it, then the coordinator can sign in and sees an empty organisation. Every role change is written to the audit log with author, old role, new role and time. | T |
 | FR-20 | Coordinators can enable a second sign-in factor (one-time code); the administrator can make it mandatory for coordinators. | C | When the setting is on, a coordinator who enters only a password cannot reach any coordinator page. | T |
 
@@ -60,32 +58,33 @@ Each user has exactly one role. A user belongs to exactly one organisation, exce
 
 R = read, W = create or change, own = only own records, pair = only within own active pair, org = only within own organisation, — = no access.
 
-| Resource | Mentee | Mentor | Coordinator | Administrator |
-|---|---|---|---|---|
-| Own profile | R W | R W | R W | R W |
-| Mentee profiles | own | pair (R) | org (R W) | — (account fields only) |
-| Mentor application and documents | — | own (R W) | org (R, decision) | — |
-| Matching recommendations | — | — | org | — |
-| Pairs | own (R) | own (R) | org (R W) | — |
-| Chat messages | pair (R W) | pair (R W) | org (R, moderate) | — |
-| Meetings and notes | pair (R W); notes R only if shared | pair (R W) | org (R) | — |
-| Goals and skill tracks | own (R W) | pair (R) | org (R W) | — |
-| Complaints | own (W, R own) | own (W, R own) | org (R W) | — |
-| Audit log | — | — | org (R) | R |
-| Organisations, roles, settings | — | — | — | R W |
+| Resource | Mentee | Mentor | Coordinator | Orphanage / boarding school staff | Guardianship officer | Administrator |
+|---|---|---|---|---|---|---|
+| Own profile | R W | R W | R W | R W | R W | R W |
+| Mentee profiles | own | pair (R) | org (R W; cannot register minors) | org (R W) | — | — (account fields only) |
+| Mentor application and documents | — | own (R W) | all (R, decision) | — | home inspection and conclusion (W) | — |
+| Consents and three-party agreement | own (R) | own agreement (R) | org (R) | org (W: child's and institution's consent) | R W: guardianship consent, agreement | — |
+| Matching recommendations | — | — | org | — | — | — |
+| Pairs | own (R) | own (R) | org (R W) | org (R) | R, consent | — |
+| Chat messages | pair (R W) | pair (R W) | org (R, moderate) | — | — | — |
+| Meetings and notes | pair (R W); notes R only if shared | pair (R W) | org (R) | — | — | — |
+| Goals and skill tracks | own (R W) | pair (R) | org (R W) | — | — | — |
+| Complaints | own (W, R own) | own (W, R own) | org (R W) | — | — | — |
+| Audit log | — | — | org (R) | — | — | R |
+| Organisations, roles, settings | — | — | — | — | — | R W |
 
 ### 2.3 Mentor discovery and matching
 
 | ID | Requirement | Priority | Acceptance criterion | Verify |
 |---|---|---|---|---|
-| FR-03 | A mentor applicant fills in a questionnaire (motivation, experience, interests, city, format, availability) and uploads a criminal record certificate. The application has a visible review status. | M | Given an applicant, when they submit the form without the certificate, then submission is rejected. Given a submitted application, the applicant sees the status `under_review`. Given a mentor in any status other than `approved`, when a coordinator tries to put them in a pair, then the action is rejected. | T |
+| FR-03 | A mentor applicant fills in a questionnaire (motivation, experience, interests, city, format, availability) and uploads the documents required by paragraph 8 of the Rules approved by Order No. 97: application, identity document, health, narcology and psychiatric certificates, criminal record certificate and income certificate. A married applicant also uploads the spouse's consent and certificates. The application has a visible review status. | M | Given a submitted application, the applicant sees the status `pending` and the list of documents that are still missing. Uploading documents never approves the application. Given an unmarried applicant, when they upload a spouse document, then it is rejected. Given a mentor in any status other than `approved`, when a coordinator tries to put them in a pair, then the action is rejected. | T |
 | FR-04 | The coordinator approves or rejects a mentor application with a comment. | M | When the coordinator approves or rejects, then a comment is required, the decision is stored with author and timestamp, and the applicant is notified (FR-12). A rejected mentor cannot be found in mentor search or recommendations. | T |
-| FR-21 | The coordinator can browse and filter approved mentors of their organisation by city, meeting format (online, offline), interests, availability and free capacity. | M | Given a test set of 20 approved mentors, when the coordinator filters by city = Almaty and format = offline, then exactly the mentors that satisfy both filters are listed. Mentors in other statuses or organisations never appear. | T |
+| FR-21 | The coordinator can browse and filter approved mentors by city, meeting format (online, offline), interests, availability and whether the mentor has no active mentee. | M | Given a test set of 20 approved mentors, when the coordinator filters by city = Almaty and format = offline, then exactly the mentors that satisfy both filters are listed. Mentors in other statuses never appear. | T |
 | FR-22 | A mentee can state matching preferences (interests, preferred format, preferred mentor gender, topics they need help with). Mentees do not browse or contact mentors directly. | S | Given a mentee with saved preferences, the next recommendation run uses them as filters or criteria (visible in the score breakdown). No API endpoint returns a list of mentors to a mentee. | T |
-| FR-23 | Matching applies hard filters before scoring: mentor is `approved`, same organisation, same city or online format, at least one overlapping time slot, and number of active pairs below the mentor's limit (default 2). | M | Given a test dataset in which 5 mentors violate one filter each, when recommendations are requested, then none of those 5 mentors appears in the result. | T |
+| FR-23 | Matching applies hard filters before scoring: mentor is `approved`, same city or online format, at least one overlapping time slot, and the mentor has no active pair (one mentor works with one mentee at a time). | M | Given a test dataset in which 4 mentors violate one filter each, when recommendations are requested, then none of those 4 mentors appears in the result. | T |
 | FR-05 | For a selected mentee the coordinator receives the top 5 recommended mentors, ranked by a weighted score over interests, city, availability and preferences, with the score shown per criterion. | M | Given the reference test dataset (synthetic profiles with a precomputed expected ranking), when recommendations are requested, then the 5 mentors and their order match the reference and each result shows the per-criterion scores that sum to the total. | T |
 | FR-24 | The coordinator can change the criterion weights for their organisation. | S | When the weight of "shared interests" is set to 0, then the ranking for the reference dataset changes to the reference ranking computed without that criterion. | T |
-| FR-06 | The coordinator creates, pauses and ends a pair. The coordinator chooses the mentor; the system never creates a pair by itself. | M | When a pair is created, both participants are notified and the chat opens. When a pair is paused, messages cannot be sent. When a pair is ended, both participants lose chat access, and the reason is stored. There is no code path that creates a pair without a coordinator action (checked by test and code inspection). | T, I |
+| FR-06 | The coordinator creates, pauses and ends a pair. The coordinator chooses the mentor; the system never creates a pair by itself. A pair for a minor stays inactive until the consents and the agreement in FR-13 are recorded. | M | When a pair becomes active, both participants are notified and the chat opens. Given a pair for a minor without all consents, the chat stays closed. When a pair is paused, messages cannot be sent. When a pair is ended, both participants lose chat access, and the reason is stored. There is no code path that creates a pair without a coordinator action (checked by test and code inspection). | T, I |
 
 ### 2.4 Communication
 
@@ -166,9 +165,9 @@ AI features extend the weighted matching in FR-05 and are planned after the base
 | NFR-02 | Privacy | Personal data is processed according to the applicable personal data law [jurisdiction to confirm]. Every view of a minor's profile and every change to sensitive data is written to an audit log. | M | Given a coordinator opening a 15-year-old's profile, an audit record with user, record, action and time is created. The audit log cannot be edited or deleted through the application (API test). | T, I |
 | NFR-03 | Performance | API responses are fast under expected load. | S | A load test with 100 concurrent virtual users over 10 minutes on the reference environment shows p95 response time under 500 ms and an error rate under 1%. | L |
 | NFR-04 | Responsiveness | Key scenarios work on screens from 360 px wide. | M | End-to-end tests for sign-in, chat, scheduling a meeting and reporting a problem pass at 360×640 and at 1280×800, with no horizontal scrolling. | T |
-| NFR-05 | Usability | Mentees (18+) and coordinators find the platform easy to use. | S | In a usability test with at least 5 participants, the mean System Usability Scale score is at least 68 ([R13](REFERENCES.md#academic-and-domain-sources)) and at least 80% of the tasks are completed without help. | U |
+| NFR-05 | Usability | Mentees (18+) and coordinators find the platform easy to use. | S | In a usability test with at least 5 participants, the mean System Usability Scale score is at least 68 and at least 80% of the tasks are completed without help. | U |
 | NFR-06 | Localisation | Russian is the first interface language; Kazakh and English can be added without code changes. | S | Inspection finds no hard-coded UI strings outside translation files. Switching the language setting changes all labels on the tested screens. | I, T |
-| NFR-07 | Accessibility | Contrast, labels and keyboard navigation follow WCAG 2.1 AA ([T6](REFERENCES.md#technical-sources)). | C | Lighthouse accessibility score of at least 90 on the 5 key pages; all form fields have labels. | T |
+| NFR-07 | Accessibility | Contrast, labels and keyboard navigation follow [WCAG 2.1 AA](https://www.w3.org/TR/WCAG21/). | C | Lighthouse accessibility score of at least 90 on the 5 key pages; all form fields have labels. | T |
 | NFR-08 | Access control | Broken access control (changing IDs to reach other users' data) is prevented. | M | The access-control test suite (FR-17, FR-18) runs in CI on every merge and passes 100%; a manual test of 10 endpoints with changed IDs returns no foreign data. | T, S |
 | NFR-09 | Availability | The pilot deployment is available during the evaluation period. | S | Uptime of at least 99% per month, measured by an external health check on `/health`. | I |
 | NFR-10 | Backup and recovery | Data can be restored after a failure. | M | Automatic daily database backup (data loss at most 24 hours). A restore into an empty environment completes in under 4 hours and the restored data passes a consistency check. | T, I |
@@ -177,7 +176,7 @@ AI features extend the weighted matching in FR-05 and are planned after the base
 | NFR-13 | Matching response time | Recommendations return in time for interactive use. | S | Baseline matching (FR-05) over 500 mentors returns in under 1 s (p95). With AI ranking (FR-35, FR-36), the result or the fallback (FR-40) returns in under 10 s (p95). | L |
 | NFR-14 | Explainability | Every recommendation can be explained to the coordinator. | M | Every item in the top 5 shows the score for each criterion; AI-assisted items also show the label and justification (FR-36). No recommendation is shown without a breakdown (UI test). | T |
 | NFR-15 | Logging | Application logs support troubleshooting without exposing personal data. | M | Inspection of the logs produced by the full test suite finds no passwords, tokens, message texts or document contents; every request log line has a request ID. | I, T |
-| NFR-16 | File security | Uploaded documents are stored privately and checked on upload. | M | Only PDF, JPG and PNG up to 10 MB are accepted. The storage bucket is not publicly readable. Documents are served only through signed links that expire after at most 5 minutes, and only to coordinators of the organisation. | T, S |
+| NFR-16 | File security | Uploaded documents are stored privately and checked on upload. | M | Only PDF, JPG and PNG up to 10 MB are accepted. The storage bucket is not publicly readable. Documents are served only through signed links that expire after at most 5 minutes. Mentor documents are served only to the mentor and to coordinators; documents of a mentee only to the roles allowed by the permission matrix in section 2.2.1. | T, S |
 | NFR-17 | Maintainability | The code is testable and documented. | S | Automated test coverage of the business-logic layer is at least 70%. The API is described by an OpenAPI specification generated from the code. A linter runs in CI with zero errors. | T, I |
 | NFR-18 | Portability | The platform can be started in a new environment in a repeatable way. | S | A new developer starts the whole system with one documented command (for example `docker compose up`) and the end-to-end smoke test passes. Configuration comes from environment variables; no secrets are stored in the repository. | T, I |
 | NFR-19 | Compatibility | The web client works in current browsers. | S | End-to-end tests pass in the latest versions of Chromium, Firefox and WebKit (Safari engine). | T |
@@ -227,7 +226,3 @@ The implementation must enforce the data-minimisation requirements defined in th
 - Names, contact details, birth dates, documents, chat messages, and meeting notes must not be sent to external AI services.
 - Only permitted pseudonymised interest and goal text may be transmitted to an external provider.
 - If external AI services are unavailable, the system must fall back to the weighted baseline matching approach, as specified in FR-40.
-
-
-6. Final Technology Selection (AI Integration Additions)
-AI and Embedding Support (Aligned with FR-35, FR-38, FR-39): If AI features (such as semantic ranking or LLM-based justifications) are enabled, the technology stack must support integration with external or self-hosted embedding/LLM APIs while strictly enforcing data minimization constraints (e.g., ensuring personal data of minors and sensitive profile details are not sent to external providers)
