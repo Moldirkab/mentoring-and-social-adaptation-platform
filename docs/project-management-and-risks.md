@@ -10,8 +10,8 @@
 | Development methodology | Scrum with milestone-based planning                                                                                      |
 | Team                    | Assem Kadulbekova, Moldir Kabdykarim, Anel Kashym                                                                        |
 | Supervisor              | Salkenov Aldiyar                                                                                                         |
-| Current milestone       | Pre-defense 1 — October 24, 2026                                                                                         |
-| Last updated            | October 23, 2026                                                                                                         |
+| Current milestone       | Architecture and design completion — November–December 2026 (provisional)                                                |
+| Last updated            | December 20, 2026                                                                                                        |
 
 ## 1. Project Management Methodology
 
@@ -141,26 +141,29 @@ All team members will contribute to the initial repository structure, review sup
 
 ## 4. Project Repository Structure
 
-The initial repository will separate the backend, frontend, testing, documentation, and diagrams.
+The repository separates the backend services, frontend, prototype, documentation, and diagrams.
 
 ```text
 mentoring-and-social-adaptation-platform/
-├── backend/
-├── frontend/
-├── tests/
-├── docs/
-├── diagrams/
+├── services/
+│   ├── identity-vetting/    # Identity & Vetting service
+│   ├── matching-pairs/      # Matching & Pairs service
+│   └── engagement-safety/   # Engagement & Safety service
+├── frontend/                # Web client
+├── prototype/               # Interface prototype
+├── docs/                    # Project documentation
+├── diagrams/                # Architecture and design diagrams
 ├── README.md
 └── .gitignore
 ```
 
-The `backend/`, `frontend/`, and `tests/` directories will initially be placeholders and expanded during implementation. The existing `docs/` and `diagrams/` directories will be preserved.
+The service folders and `frontend/` started as placeholders and are expanded during implementation.
 
-Because Git does not track empty directories, placeholder files such as `.gitkeep` will be added where necessary.
+Because Git does not track empty directories, placeholder files such as `.gitkeep` are used where necessary.
 
-The `backend/` directory will contain the Python server-side application, APIs, database access, authentication, and matching logic. The `frontend/` directory will contain the user interface and client-side code. The `tests/` directory will contain shared or end-to-end tests, while component-specific tests may also be located within the backend or frontend directories.
+Each folder in `services/` contains one Python service with its own APIs, database access, migrations, and tests. The `frontend/` directory will contain the user interface and client-side code.
 
-The initial structure will be committed to GitHub under MSAP-14.
+The initial structure was committed to GitHub under MSAP-14.
 
 ## 5. Project Milestones and Timeline
 
@@ -177,9 +180,9 @@ The project will be organized around academic milestones and implemented through
 
 Dates after Pre-defense 1 are provisional and will be updated when the university confirms subsequent deadlines.
 
-### 5.1 Immediate Priorities for Pre-defense 1
+### 5.1 Priorities for Pre-defense 1 (October 24, 2026)
 
-The team will prioritize:
+This list records the plan made before Pre-defense 1. The team planned to prioritize:
 
 1. Completing the literature review and evidence of relevance.
 2. Finalizing functional and non-functional requirements.
@@ -373,7 +376,7 @@ Task completion alone will not be treated as proof of project success. The final
 
 ### 12.1 Before Pre-defense 1 — October 24, 2026
 
-The immediate priorities are:
+This list records the plan made before Pre-defense 1. The priorities were:
 
 1. Finalize the project management and risk document under MSAP-13.
 2. Complete or explicitly document remaining planning and design deliverables.
@@ -386,7 +389,7 @@ The immediate priorities are:
 
 ### 12.2 After Pre-defense 1
 
-After the first pre-defense, the team will:
+Following the first pre-defense, the team will:
 
 1. Record supervisor and committee feedback.
 2. Convert requested changes into prioritized YouTrack tasks.
