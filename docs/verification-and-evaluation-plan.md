@@ -22,19 +22,19 @@ Testing will use synthetic profiles and non-sensitive test data wherever possibl
 
 ## 3. Functional Verification
 
-Functional tests will verify the requirements specified in `functional-non-functional-requirements.md`. Each test case will record its requirement ID, preconditions, test inputs, expected result, actual result, and pass/fail status.
+Functional tests will verify the requirements specified in [Requirements.md](Requirements.md). Each test case will record its requirement ID, preconditions, test inputs, expected result, actual result, and pass/fail status.
 
 | Test area                      | Requirements covered                                  | Test method                                | Acceptance criteria                                                                                                                                        |
 | ------------------------------ | ----------------------------------------------------- | ------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Authentication and accounts    | FR-01, FR-02, FR-13, FR-14, FR-15                     | Unit and API tests                         | Valid users can sign in; invalid credentials are rejected; minors cannot self-register; required consent is enforced; profile permissions are respected.   |
+| Authentication and accounts    | FR-01, FR-02, FR-13, FR-14, FR-15                     | Unit and API tests                         | Valid users can sign in; invalid credentials are rejected; minors cannot self-register and are registered only by orphanage or boarding school staff; required consent is enforced; profile permissions are respected.   |
 | Roles and permissions          | FR-17, FR-18, FR-19                                   | Automated authorization and negative tests | All tested API operations comply with the permission matrix; cross-organisation and unauthorized access attempts are denied.                               |
 | Mentor screening               | FR-03, FR-04                                          | API integration tests                      | Applications follow the required review workflow; unapproved mentors cannot be matched.                                                                    |
 | Mentor discovery and matching  | FR-05, FR-21, FR-23, FR-24                            | Unit, integration, and ranking tests       | Hard eligibility filters are enforced; the reference dataset produces the expected baseline ranking; scores and criterion-level contributions are correct. |
-| Pair management                | FR-06                                                 | API and end-to-end tests                   | Only a coordinator can create, pause, or end a pair; pair status controls access to communication.                                                         |
+| Pair management                | FR-06                                                 | API and end-to-end tests                   | Only a coordinator can create, pause, or end a pair; a mentor has at most one active pair; a minor's pair stays inactive until all consents and the agreement are recorded; pair status controls access to communication.                                                         |
 | Communication and safeguarding | FR-07, FR-08, FR-25, FR-26                            | API, integration, and negative tests       | Messages are restricted to active pairs; reports reach the appropriate coordinator; moderation actions are logged.                                         |
 | Meetings and records           | FR-09, FR-29, FR-30                                   | Integration and scheduler tests            | Meeting statuses, reminders, notes, and visibility permissions behave as specified.                                                                        |
 | Goals and monitoring           | FR-10, FR-11                                          | API and end-to-end tests                   | Progress calculations are correct; inactive pairs are flagged at the specified 14-day threshold.                                                           |
-| Notifications                  | FR-04, FR-09 and applicable notification requirements | Integration tests                          | Required notifications are generated for the corresponding events and delivered through the configured channels.                                           |
+| Notifications                  | FR-04, FR-09, FR-12, FR-32 | Integration tests                          | Required notifications are generated for the corresponding events and delivered through the configured channels.                                           |
 
 ### 3.1 Test execution and completion criteria
 
@@ -61,7 +61,7 @@ Optional features will be evaluated according to their implementation status and
 | Usability                   | Task-based evaluation                                 | Participants complete predefined tasks using the same prototype version and instructions                     | At least 80% of participants complete each critical task without assistance; problems and completion times are documented. |
 | Maintainability             | Code review and automated checks                      | Repository, test suite, dependency configuration, and CI pipeline                                            | Code follows the team's agreed conventions; tests run reproducibly; dependencies and setup instructions are documented.    |
 
-Numeric performance targets must be finalized against the project's non-functional requirements before the performance test is executed. Response times will be reported as median and 95th-percentile latency, alongside error rates and the exact test conditions.
+Numeric performance targets are taken from the non-functional requirements: NFR-03 (API response time), NFR-12 (chat delivery), and NFR-13 (matching response time). Response times will be reported as median and 95th-percentile latency, alongside error rates and the exact test conditions.
 
 ## 5. Usability Evaluation
 
@@ -75,9 +75,9 @@ The initial evaluation will not require participation by minors. Testing with ch
 
 Participants will be asked to complete representative tasks appropriate to their assigned role:
 
-- **Mentor:** review a profile, complete an application, and identify its review status.
+- **Mentor:** review a profile, complete an application, identify its review status, and schedule a meeting with an assigned mentee.
 - **Mentee:** review their profile, access an assigned mentor relationship, and locate their goals or upcoming meetings.
-- **Coordinator:** review a mentor application, examine matching recommendations, approve a pairing, and schedule a meeting.
+- **Coordinator:** review a mentor application, examine matching recommendations, and create a pair.
 - **Coordinator:** locate an inactive pair and respond to a simulated safety report.
 
 Tasks will be demonstrated using the same test environment, without exposing participants to real children's data.
@@ -90,6 +90,7 @@ Tasks will be demonstrated using the same test environment, without exposing par
 | Task completion time      | Time from the start instruction to successful completion           | Record time for each task and calculate median            |
 | Assistance rate           | Tasks requiring moderator help divided by attempted tasks          | Record and identify recurring difficulties                |
 | User-reported ease        | Short questionnaire after each task or workflow                    | Collect a 1–5 rating and report the mean and distribution |
+| System Usability Scale (SUS) | Standard 10-question SUS questionnaire completed after the tasks    | Mean score of at least 68 (NFR-05)                        |
 | Critical usability issues | Problems that prevent task completion or cause a safeguarding risk | No unresolved critical issues before release              |
 
 Results will be reported descriptively because the initial sample is small. The evaluation will identify interface problems and opportunities for improvement; it will not be presented as a statistically representative study of all intended users.
