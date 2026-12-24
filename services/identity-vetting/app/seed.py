@@ -3,6 +3,7 @@
     python -m app.seed
 
 All names, emails and passwords below are invented test values.
+The administrator is not part of the demo data: use `python -m app.create_admin`.
 """
 
 from datetime import date
@@ -36,7 +37,6 @@ def run() -> None:
             ("coordinator.almaty@example.org", Role.NGO_COORDINATOR, orgs["Almaty"], "Aigerim", "Demo", None),
             ("coordinator.astana@example.org", Role.NGO_COORDINATOR, orgs["Astana"], "Nurlan", "Demo", None),
             ("mentee.graduate@example.org", Role.MENTEE_GRADUATE, orgs["Almaty"], "Dana", "Demo", date(2006, 3, 14)),
-            ("admin@example.org", Role.SYSTEM_ADMIN, None, "Admin", "Demo", None),
         ]
         for email, role, org, first, last, birth in demo_users:
             if db.scalar(select(User.id).where(User.email == email)) is None:

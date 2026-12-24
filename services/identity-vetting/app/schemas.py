@@ -13,6 +13,7 @@ MIN_MENTOR_AGE = 18
 MAX_AGE = 100
 PASSWORD_MIN_LENGTH = 8
 PASSWORD_MAX_LENGTH = 128
+ADMIN_PASSWORD_MIN_LENGTH = 12
 _PHONE_RE = re.compile(r"^\+7\d{10}$")
 
 
@@ -23,7 +24,35 @@ def age_on(birth_date: date, today: date) -> int:
     return years
 
 
+def check_password_strength(value: str) -> str:
+    if not re.search(r"[A-Za-z]", value) or not re.search(r"\d", value):
+        raise ValueError("Password must contain at least one letter and one digit")
+    return value
+
+
 ShortText = Annotated[str, Field(min_length=1, max_length=100)]
+
+
+class AdminCreate(BaseModel):
+    """Input of the create_admin command. It is not used by any endpoint."""
+
+    # Sign-in strips spaces around the password too, so both must do the same.
+    model_config = ConfigDict(str_strip_whitespace=True, extra="forbid")
+
+    email: EmailStr
+    password: str = Field(min_length=ADMIN_PASSWORD_MIN_LENGTH, max_length=PASSWORD_MAX_LENGTH)
+    first_name: ShortText
+    last_name: ShortText
+
+    @field_validator("email")
+    @classmethod
+    def normalise_email(cls, value: str) -> str:
+        return value.lower()
+
+    @field_validator("password")
+    @classmethod
+    def password_strength(cls, value: str) -> str:
+        return check_password_strength(value)
 
 
 class MentorRegistrationRequest(BaseModel):
@@ -62,9 +91,7 @@ class MentorRegistrationRequest(BaseModel):
     @field_validator("password")
     @classmethod
     def password_strength(cls, value: str) -> str:
-        if not re.search(r"[A-Za-z]", value) or not re.search(r"\d", value):
-            raise ValueError("Password must contain at least one letter and one digit")
-        return value
+        return check_password_strength(value)
 
     @field_validator("patronymic", "experience")
     @classmethod
