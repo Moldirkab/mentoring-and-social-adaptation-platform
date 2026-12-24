@@ -8,7 +8,263 @@ Responsible for user identity, authentication, authorization, and mentor verific
 - Mentor approval and vetting workflow
 - Consent and access-control checks
 
+**Implemented so far:** mentor self-registration, sign-in, the applicant's own application and
+document uploads, private document storage in MinIO with temporary links, the coordinator's list of
+applications and their documents, and role/organisation checks.
+
 ## Folders
 
 - `app/` — service source code
+  - `routers/` — API endpoints (`auth`, `mentors`, `coordinator`, `users`)
+  - `storage/` — storage interface (`base.py`), MinIO (`minio.py`) and a local private folder (`local.py`)
+  - `document_links.py` — temporary links to documents
+  - `models.py`, `schemas.py`, `security.py`, `dependencies.py`, `errors.py`, `seed.py`
+- `migrations/` — Alembic database migrations
 - `tests/` — service tests
+- `docker/initdb/` — creates the test database when the PostgreSQL container starts for the first time
+
+## Running the service
+
+Requirements: Docker Desktop. All commands are run from `services/identity-vetting/`.
+
+First create a local `.env` file and set `MINIO_ACCESS_KEY` (at least 3 characters) and
+`MINIO_SECRET_KEY` (at least 8 characters) in it:
+
+```bash
+cp .env.example .env
+```
+
+```bash
+docker compose up -d --build
+```
+
+This starts PostgreSQL 16 (on host port 5433), the document storage (port 9000, web console on port 9001)
+and the API (on port 8000), and applies the migrations.
+
+Load fake demo data (two organisations, two coordinators, one graduate mentee, one administrator):
+
+```bash
+docker compose exec api python -m app.seed
+```
+
+All demo accounts use the fake password `DemoPass123`.
+
+- Health check: <http://localhost:8000/health>
+- Interactive API documentation (Swagger UI): <http://localhost:8000/docs>
+- OpenAPI specification: <http://localhost:8000/openapi.json>
+- Storage console: <http://localhost:9001> (sign in with the two MinIO keys from `.env`)
+
+Stop the service:
+
+```bash
+docker compose down
+```
+
+## Running the tests
+
+The tests use a real PostgreSQL database (`identity_vetting_test` in the compose `db` service).
+
+```bash
+docker compose up -d --wait db minio
+python3.12 -m venv .venv
+.venv/bin/pip install -e ".[dev]"
+.venv/bin/pytest
+```
+
+Set `TEST_DATABASE_URL` to use another database. The tests create and drop their own tables.
+
+Most tests keep files in a temporary folder. `tests/test_minio_storage.py` uses the compose `minio` service
+with a temporary bucket, and is skipped if that service is not running.
+
+## Configuration
+
+Settings come from environment variables or a local `.env` file. Docker Compose and the tests set their own
+development values. To run the API, the seed script or Alembic without Docker, first copy `.env.example` to
+`.env` and set `JWT_SECRET`; the service does not start without it. Never commit `.env`.
+
+| Variable             | Default                                                                 | Meaning                               |
+| -------------------- | ----------------------------------------------------------------------- | ------------------------------------- |
+| `DATABASE_URL`       | `postgresql+psycopg://identity:identity@localhost:5433/identity_vetting` | PostgreSQL connection                 |
+| `JWT_SECRET`         | none, **required**                                                      | Secret for signing access tokens      |
+| `JWT_EXPIRE_MINUTES` | `15`                                                                    | Access token lifetime (NFR-01)        |
+| `MAX_UPLOAD_MB`      | `10`                                                                    | Maximum document size (NFR-16)        |
+| `STORAGE_BACKEND`    | `local` (`minio` in Docker Compose)                                     | Where documents are stored            |
+| `STORAGE_DIR`        | `./storage`                                                             | Private folder of the `local` backend |
+| `MINIO_ENDPOINT`     | `localhost:9000`                                                        | Storage address used by the service   |
+| `MINIO_PUBLIC_ENDPOINT` | same as `MINIO_ENDPOINT`                                             | Storage address used in the links     |
+| `MINIO_ACCESS_KEY`, `MINIO_SECRET_KEY` | none, **required** for `minio` and Docker Compose     | Storage keys                          |
+| `MINIO_BUCKET`       | `mentor-documents`                                                      | Bucket, created at startup            |
+| `MINIO_SECURE`       | `false`                                                                 | `true` to use HTTPS                   |
+| `DOCUMENT_LINK_SECONDS` | `300`                                                                | Lifetime of a link; 300 is the maximum (NFR-16) |
+
+## API
+
+Base path: `/api/v1`. Protected endpoints need the header `Authorization: Bearer <access_token>`.
+The full, always up-to-date description is the generated OpenAPI specification at `/docs`.
+
+| Method | Path                               | Who can call it                 | Purpose                                        |
+| ------ | ---------------------------------- | ------------------------------- | ---------------------------------------------- |
+| POST   | `/mentors/register`                | Anyone                          | Register as a mentor applicant                 |
+| POST   | `/auth/login`                      | Anyone                          | Sign in and get an access token                |
+| GET    | `/mentors/me`                      | `MENTOR_CANDIDATE`, `MENTOR`    | Own profile, application status and documents  |
+| POST   | `/mentors/me/documents`            | `MENTOR_CANDIDATE`, `MENTOR`    | Upload an application document                 |
+| GET    | `/mentors/me/documents`            | `MENTOR_CANDIDATE`, `MENTOR`    | List own documents                             |
+| GET    | `/mentors/me/documents/{document_id}/link` | `MENTOR_CANDIDATE`, `MENTOR` | Temporary link to an own document         |
+| GET    | `/coordinator/mentor-applications` | `NGO_COORDINATOR`               | All mentor applications                        |
+| GET    | `/coordinator/mentor-applications/{application_id}/documents` | `NGO_COORDINATOR` | Documents of an application       |
+| GET    | `/coordinator/mentor-applications/{application_id}/documents/{document_id}/link` | `NGO_COORDINATOR` | Temporary link to a document |
+| GET    | `/users/{user_id}`                 | Self, coordinator, admin (see below) | Account data of a user                    |
+| GET    | `/health`                          | Anyone                          | Service and database status                    |
+
+### POST /api/v1/mentors/register
+
+Creates the account (role `MENTOR_CANDIDATE`), the mentor profile and an application with status
+`PENDING`. The role becomes `MENTOR` only after a coordinator approves the application (not yet implemented).
+
+Mentors do not belong to an organisation, so any coordinator can review and approve any mentor.
+
+Request body (JSON):
+
+| Field                   | Type                             | Rules                                                     |
+| ----------------------- | -------------------------------- | --------------------------------------------------------- |
+| `email`                 | string                           | Valid email; stored in lower case; must be unique         |
+| `password`              | string                           | 8–128 characters, at least one letter and one digit       |
+| `first_name`            | string                           | 1–100 characters                                          |
+| `last_name`             | string                           | 1–100 characters                                          |
+| `patronymic`            | string, optional                 | Up to 100 characters                                      |
+| `birth_date`            | date (`YYYY-MM-DD`)              | Applicant must be at least 18; not in the future          |
+| `phone`                 | string                           | Kazakhstan number; `+77011234567` or `8 701 123 45 67`    |
+| `city`                  | string                           | 1–100 characters                                          |
+| `is_citizen_kz`         | boolean                          | Must be `true`                                            |
+| `is_permanent_resident` | boolean                          | Must be `true`                                            |
+| `marital_status`        | `MARRIED` \| `NOT_MARRIED`        | Spouse documents are accepted only if `MARRIED`           |
+| `motivation`            | string                           | 20–2000 characters                                        |
+| `experience`            | string, optional                 | Up to 2000 characters                                     |
+| `interests`             | list of strings                  | 1–20 items, each up to 50 characters                      |
+| `meeting_format`        | `ONLINE` \| `OFFLINE` \| `BOTH`   |                                                           |
+| `availability`          | string                           | 1–500 characters                                          |
+
+Unknown fields (for example `role`, `status` or `organisation_id`) are rejected.
+
+Response `201 Created`:
+
+```json
+{
+  "user_id": "90e9e5eb-16b0-4bbd-8115-47796bab618a",
+  "application_id": "3987d8f3-ad48-43a2-9342-3bb9ff0cbc95",
+  "email": "demo.mentor@example.org",
+  "role": "MENTOR_CANDIDATE",
+  "status": "PENDING"
+}
+```
+
+Errors: `409` if the email is already registered, `422` for validation errors.
+
+### POST /api/v1/auth/login
+
+Body: `{"email": "...", "password": "..."}`. Returns
+`{"access_token": "...", "token_type": "bearer", "expires_in": 900}`.
+Any failure returns `401 {"detail": "Invalid email or password"}`, so the response does not reveal
+whether the email exists.
+
+### POST /api/v1/mentors/me/documents
+
+`multipart/form-data` with two fields:
+
+- `document_type`: one of the types in the table below
+- `file`: PDF, JPG or PNG, up to 10 MB. The type is checked from the file content, not the file name.
+
+| `owner`     | Document types                                                                                                                                                                                   |
+| ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `APPLICANT` | `MENTORSHIP_APPLICATION`, `ID_DOCUMENT`, `HEALTH_CERTIFICATE`, `NARCOLOGY_CERTIFICATE`, `PSYCHIATRIC_CERTIFICATE`, `CRIMINAL_RECORD_CERTIFICATE`, `INCOME_CERTIFICATE`                          |
+| `SPOUSE`    | `SPOUSE_CONSENT`, `SPOUSE_HEALTH_CERTIFICATE`, `SPOUSE_NARCOLOGY_CERTIFICATE`, `SPOUSE_PSYCHIATRIC_CERTIFICATE`, `SPOUSE_CRIMINAL_RECORD_CERTIFICATE` (only if the applicant is `MARRIED`) |
+
+Returns `201` with the document metadata, including `owner`, which shows whether the document is about
+the applicant or their spouse. Errors: `409` if the application is no longer `PENDING`, `413` if the
+file is too large, `415` if it is not a PDF/JPG/PNG, `422` for an empty file, an unknown type, or a
+spouse document from an applicant who is not married, `503` if the document storage is not available.
+
+Uploading a document never changes the application status.
+
+### GET /api/v1/mentors/me
+
+Returns the applicant's profile, `status`, `documents` and `missing_documents`: the expected types that
+are not uploaded yet. Spouse types are listed only for married applicants. The list is informational; it
+does not block or approve anything.
+
+### Document storage and links
+
+Files are stored through the `Storage` interface (`app/storage/base.py`). Docker Compose uses MinIO
+(`MinioStorage`). `LocalStorage` is a private folder for running the API without MinIO; it has no links,
+so the link endpoints return `501`.
+
+- The bucket is created at startup and any public access policy is removed from it.
+- The link endpoints return `{"url": "...", "expires_in": 300}`. The API checks who is asking before it
+  creates a link. The link itself works without signing in until it expires, so do not share or log it.
+- The database stores only the storage key and the file's metadata.
+
+The storage server is [Silo](https://github.com/pgsty/silo), a community-maintained open-source fork of
+MinIO (AGPL-3.0), because the official `minio/minio` image is no longer published on Docker Hub. The service
+uses the standard S3 API, so another S3-compatible server can be used by changing the settings.
+
+In local development the service signs in with the storage's administrator keys. Before real use, create a
+separate key limited to this bucket and turn on HTTPS.
+
+### Legal basis of the document list
+
+Paragraph 8 of the Rules approved by [Order No. 97 of 30 April 2024](https://zakon.uchet.kz/rus/docs/V2400034327)
+(current edition: Order No. 97 of 30 April 2025, with paragraphs 5 and 8 amended by Order No. 117-НҚ of
+5 May 2026; checked on 18 December 2026).
+
+| Para. 8   | Requirement                                                                        | Document types                                                             |
+| --------- | ---------------------------------------------------------------------------------- | -------------------------------------------------------------------------- |
+| 1)        | Application to become a mentor (Annex 2)                                           | `MENTORSHIP_APPLICATION`                                                   |
+| 2)        | Identity document                                                                  | `ID_DOCUMENT`                                                              |
+| 3)        | Spouse's consent, if married                                                       | `SPOUSE_CONSENT`                                                           |
+| 4)        | Health certificates of the applicant and, if married, the spouse; narcology and psychiatric records | `HEALTH_CERTIFICATE`, `NARCOLOGY_CERTIFICATE`, `PSYCHIATRIC_CERTIFICATE` and their `SPOUSE_` versions |
+| 5)        | Criminal record certificate of the applicant and, if married, the spouse           | `CRIMINAL_RECORD_CERTIFICATE`, `SPOUSE_CRIMINAL_RECORD_CERTIFICATE`        |
+| 6)        | Certificate of income that covers the subsistence minimum                          | `INCOME_CERTIFICATE`                                                       |
+
+Known differences and open points:
+
+- **Cohabitants are not covered.** Paragraph 8 also asks for health and criminal record certificates of
+  other people living with the applicant. This is deliberately out of scope for now.
+- **Spouse narcology and psychiatric records.** The Order does not say clearly whether they are required for
+  the spouse. They are supported as a project decision.
+- **Spouse's consent has an exception.** It is not required if the spouses have ended family relations or have
+  lived apart for more than a year. The service does not record this, so `SPOUSE_CONSENT` still appears in
+  `missing_documents` for these applicants, and the coordinator has to judge it.
+- **Training certificate.** It is required later, after the housing inspection (paragraphs 12–13), so it is not
+  one of these document types.
+
+### GET /api/v1/coordinator/mentor-applications
+
+Optional query parameter `status` (`PENDING`, `APPROVED`, `REJECTED`, `SUSPENDED`). Returns all
+mentor applications (every coordinator sees every application), with the applicant's name, city,
+meeting format, status and number of uploaded documents.
+
+### Error format
+
+```json
+{"detail": "Validation failed", "errors": [{"field": "birth_date", "message": "Mentors must be at least 18 years old"}]}
+```
+
+Other errors use `{"detail": "<message>"}` with the status codes `401` (not signed in or invalid token),
+`403` (role or organisation not allowed), `404`, `409`, `413`, `415` and `503` (document storage not available).
+
+## Access control
+
+- The role is always read from the database, not from the token.
+- Mentor applicants and mentors can read only their own account and application.
+- Mentor applicants cannot read mentee accounts or call coordinator endpoints (`403`).
+- Mentors do not belong to an organisation: every coordinator can see every mentor applicant and application.
+- Coordinators see other users (for example mentees) only within their own organisation (FR-18).
+- Asking for another user's ID as an applicant returns `403` whether or not the user exists.
+
+## Not implemented yet
+
+- Email confirmation and password reset (FR-14)
+- Sign-in throttling / account lockout (NFR-01)
+- Refresh tokens
+- Coordinator review: verifying documents, approving or rejecting applications, notifications (FR-04)
+- Audit log of document views (NFR-02)

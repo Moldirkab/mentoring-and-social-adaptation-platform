@@ -1,0 +1,39 @@
+from alembic import command
+from sqlalchemy import text
+
+from app.db import engine
+from tests.conftest import alembic_config
+
+USER_ID = "00000000-0000-0000-0000-000000000001"
+
+
+def test_models_match_migrations():
+    command.check(alembic_config())
+
+
+def test_existing_mentor_survives_migration_0002():
+    """A mentor registered before 0002 is kept, with an unknown (not guessed) marital status."""
+    config = alembic_config()
+    command.downgrade(config, "0001")
+    try:
+        with engine.begin() as conn:
+            conn.execute(
+                text(
+                    "INSERT INTO users (id, email, password_hash, role, first_name, last_name, is_active, created_at) "
+                    "VALUES (:id, 'old@example.org', 'x', 'MENTOR_CANDIDATE', 'Old', 'Mentor', true, now())"
+                ),
+                {"id": USER_ID},
+            )
+            conn.execute(
+                text(
+                    "INSERT INTO mentor_profiles (user_id, is_citizen_kz, is_permanent_resident, motivation, "
+                    "interests, meeting_format, availability) VALUES (:id, true, true, 'm', '[]', 'BOTH', 'a')"
+                ),
+                {"id": USER_ID},
+            )
+    finally:
+        command.upgrade(config, "head")
+
+    with engine.connect() as conn:
+        rows = conn.execute(text("SELECT marital_status FROM mentor_profiles")).all()
+    assert rows == [(None,)]
