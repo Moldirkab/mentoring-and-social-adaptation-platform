@@ -14,6 +14,7 @@ TEST_DATABASE_URL = os.environ.get(
 )
 # Must be set before the app is imported, because the engine is created on import.
 os.environ["DATABASE_URL"] = TEST_DATABASE_URL
+os.environ["STORAGE_BACKEND"] = "local"  # MinIO is tested separately in test_minio_storage.py
 os.environ.setdefault("JWT_SECRET", "test-secret-not-for-production-use-only")
 
 import pytest  # noqa: E402

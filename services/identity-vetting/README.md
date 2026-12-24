@@ -9,13 +9,15 @@ Responsible for user identity, authentication, authorization, and mentor verific
 - Consent and access-control checks
 
 **Implemented so far:** mentor self-registration, sign-in, the applicant's own application and
-document uploads, the coordinator's list of applications, and role/organisation checks.
+document uploads, private document storage in MinIO with temporary links, the coordinator's list of
+applications and their documents, and role/organisation checks.
 
 ## Folders
 
 - `app/` — service source code
   - `routers/` — API endpoints (`auth`, `mentors`, `coordinator`, `users`)
-  - `storage/` — storage interface (`base.py`) and the local private-folder implementation (`local.py`)
+  - `storage/` — storage interface (`base.py`), MinIO (`minio.py`) and a local private folder (`local.py`)
+  - `document_links.py` — temporary links to documents
   - `models.py`, `schemas.py`, `security.py`, `dependencies.py`, `errors.py`, `seed.py`
 - `migrations/` — Alembic database migrations
 - `tests/` — service tests
@@ -25,11 +27,19 @@ document uploads, the coordinator's list of applications, and role/organisation 
 
 Requirements: Docker Desktop. All commands are run from `services/identity-vetting/`.
 
+First create a local `.env` file and set `MINIO_ACCESS_KEY` (at least 3 characters) and
+`MINIO_SECRET_KEY` (at least 8 characters) in it:
+
+```bash
+cp .env.example .env
+```
+
 ```bash
 docker compose up -d --build
 ```
 
-This starts PostgreSQL 16 (on host port 5433) and the API (on port 8000), and applies the migrations.
+This starts PostgreSQL 16 (on host port 5433), the document storage (port 9000, web console on port 9001)
+and the API (on port 8000), and applies the migrations.
 
 Load fake demo data (two organisations, two coordinators, one graduate mentee, one administrator):
 
@@ -42,6 +52,7 @@ All demo accounts use the fake password `DemoPass123`.
 - Health check: <http://localhost:8000/health>
 - Interactive API documentation (Swagger UI): <http://localhost:8000/docs>
 - OpenAPI specification: <http://localhost:8000/openapi.json>
+- Storage console: <http://localhost:9001> (sign in with the two MinIO keys from `.env`)
 
 Stop the service:
 
@@ -54,13 +65,16 @@ docker compose down
 The tests use a real PostgreSQL database (`identity_vetting_test` in the compose `db` service).
 
 ```bash
-docker compose up -d db
+docker compose up -d --wait db minio
 python3.12 -m venv .venv
 .venv/bin/pip install -e ".[dev]"
 .venv/bin/pytest
 ```
 
 Set `TEST_DATABASE_URL` to use another database. The tests create and drop their own tables.
+
+Most tests keep files in a temporary folder. `tests/test_minio_storage.py` uses the compose `minio` service
+with a temporary bucket, and is skipped if that service is not running.
 
 ## Configuration
 
@@ -73,8 +87,15 @@ development values. To run the API, the seed script or Alembic without Docker, f
 | `DATABASE_URL`       | `postgresql+psycopg://identity:identity@localhost:5433/identity_vetting` | PostgreSQL connection                 |
 | `JWT_SECRET`         | none, **required**                                                      | Secret for signing access tokens      |
 | `JWT_EXPIRE_MINUTES` | `15`                                                                    | Access token lifetime (NFR-01)        |
-| `STORAGE_DIR`        | `./storage`                                                             | Private folder for uploaded documents |
 | `MAX_UPLOAD_MB`      | `10`                                                                    | Maximum document size (NFR-16)        |
+| `STORAGE_BACKEND`    | `local` (`minio` in Docker Compose)                                     | Where documents are stored            |
+| `STORAGE_DIR`        | `./storage`                                                             | Private folder of the `local` backend |
+| `MINIO_ENDPOINT`     | `localhost:9000`                                                        | Storage address used by the service   |
+| `MINIO_PUBLIC_ENDPOINT` | same as `MINIO_ENDPOINT`                                             | Storage address used in the links     |
+| `MINIO_ACCESS_KEY`, `MINIO_SECRET_KEY` | none, **required** for `minio` and Docker Compose     | Storage keys                          |
+| `MINIO_BUCKET`       | `mentor-documents`                                                      | Bucket, created at startup            |
+| `MINIO_SECURE`       | `false`                                                                 | `true` to use HTTPS                   |
+| `DOCUMENT_LINK_SECONDS` | `300`                                                                | Lifetime of a link; 300 is the maximum (NFR-16) |
 
 ## API
 
@@ -88,7 +109,10 @@ The full, always up-to-date description is the generated OpenAPI specification a
 | GET    | `/mentors/me`                      | `MENTOR_CANDIDATE`, `MENTOR`    | Own profile, application status and documents  |
 | POST   | `/mentors/me/documents`            | `MENTOR_CANDIDATE`, `MENTOR`    | Upload an application document                 |
 | GET    | `/mentors/me/documents`            | `MENTOR_CANDIDATE`, `MENTOR`    | List own documents                             |
+| GET    | `/mentors/me/documents/{document_id}/link` | `MENTOR_CANDIDATE`, `MENTOR` | Temporary link to an own document         |
 | GET    | `/coordinator/mentor-applications` | `NGO_COORDINATOR`               | All mentor applications                        |
+| GET    | `/coordinator/mentor-applications/{application_id}/documents` | `NGO_COORDINATOR` | Documents of an application       |
+| GET    | `/coordinator/mentor-applications/{application_id}/documents/{document_id}/link` | `NGO_COORDINATOR` | Temporary link to a document |
 | GET    | `/users/{user_id}`                 | Self, coordinator, admin (see below) | Account data of a user                    |
 | GET    | `/health`                          | Anyone                          | Service and database status                    |
 
@@ -158,7 +182,7 @@ whether the email exists.
 Returns `201` with the document metadata, including `owner`, which shows whether the document is about
 the applicant or their spouse. Errors: `409` if the application is no longer `PENDING`, `413` if the
 file is too large, `415` if it is not a PDF/JPG/PNG, `422` for an empty file, an unknown type, or a
-spouse document from an applicant who is not married.
+spouse document from an applicant who is not married, `503` if the document storage is not available.
 
 Uploading a document never changes the application status.
 
@@ -168,10 +192,23 @@ Returns the applicant's profile, `status`, `documents` and `missing_documents`: 
 are not uploaded yet. Spouse types are listed only for married applicants. The list is informational; it
 does not block or approve anything.
 
-Files are stored privately through the `Storage` interface (`app/storage/base.py`). Today this is
-`LocalStorage`, a folder that is never served directly. A MinIO implementation can be added by
-writing a `MinioStorage(Storage)` class and returning it from `app.storage.get_storage`; the endpoints
-do not change.
+### Document storage and links
+
+Files are stored through the `Storage` interface (`app/storage/base.py`). Docker Compose uses MinIO
+(`MinioStorage`). `LocalStorage` is a private folder for running the API without MinIO; it has no links,
+so the link endpoints return `501`.
+
+- The bucket is created at startup and any public access policy is removed from it.
+- The link endpoints return `{"url": "...", "expires_in": 300}`. The API checks who is asking before it
+  creates a link. The link itself works without signing in until it expires, so do not share or log it.
+- The database stores only the storage key and the file's metadata.
+
+The storage server is [Silo](https://github.com/pgsty/silo), a community-maintained open-source fork of
+MinIO (AGPL-3.0), because the official `minio/minio` image is no longer published on Docker Hub. The service
+uses the standard S3 API, so another S3-compatible server can be used by changing the settings.
+
+In local development the service signs in with the storage's administrator keys. Before real use, create a
+separate key limited to this bucket and turn on HTTPS.
 
 ### Legal basis of the document list
 
@@ -213,7 +250,7 @@ meeting format, status and number of uploaded documents.
 ```
 
 Other errors use `{"detail": "<message>"}` with the status codes `401` (not signed in or invalid token),
-`403` (role or organisation not allowed), `404`, `409`, `413` and `415`.
+`403` (role or organisation not allowed), `404`, `409`, `413`, `415` and `503` (document storage not available).
 
 ## Access control
 
@@ -230,5 +267,4 @@ Other errors use `{"detail": "<message>"}` with the status codes `401` (not sign
 - Sign-in throttling / account lockout (NFR-01)
 - Refresh tokens
 - Coordinator review: verifying documents, approving or rejecting applications, notifications (FR-04)
-- Signed download links for documents and the audit log of document views (NFR-02, NFR-16)
-- MinIO storage implementation
+- Audit log of document views (NFR-02)
