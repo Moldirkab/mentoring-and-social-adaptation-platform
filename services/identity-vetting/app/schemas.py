@@ -156,6 +156,11 @@ class DocumentOut(BaseModel):
     uploaded_at: datetime
 
 
+class DocumentLink(BaseModel):
+    url: str = Field(description="Temporary link to the file. Anyone who has it can open the file until it expires")
+    expires_in: int = Field(description="Seconds until the link expires")
+
+
 class MentorMeResponse(BaseModel):
     user_id: uuid.UUID
     email: str

@@ -1,15 +1,38 @@
+import logging
+from contextlib import asynccontextmanager
+
 from fastapi import Depends, FastAPI, HTTPException
+from fastapi.concurrency import run_in_threadpool
 from fastapi.exceptions import RequestValidationError
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
+from app.config import get_settings
 from app.db import get_db
 from app.errors import http_exception_handler, validation_exception_handler
 from app.routers import auth, coordinator, mentors, users
+from app.storage import MinioStorage, StorageError, get_storage
+
+logger = logging.getLogger("uvicorn.error")
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    if get_settings().storage_backend == "minio":
+        storage = get_storage()
+        assert isinstance(storage, MinioStorage)
+        try:
+            await run_in_threadpool(storage.prepare)
+        except StorageError:
+            # Sign-in and registration still work; the bucket is prepared again on the next upload.
+            logger.warning("Document storage is not available; uploads will fail until it is back")
+    yield
+
 
 app = FastAPI(
     title="Identity & Vetting Service",
     version="0.1.0",
+    lifespan=lifespan,
     description=(
         "Registration, sign-in, role-based access control and mentor applications "
         "for the mentoring and social adaptation platform."

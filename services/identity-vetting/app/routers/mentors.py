@@ -3,7 +3,8 @@
 import uuid
 from pathlib import PurePath
 
-from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile, status
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Response, UploadFile, status
+from fastapi.concurrency import run_in_threadpool
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
@@ -11,6 +12,7 @@ from sqlalchemy.orm import Session
 from app.config import get_settings
 from app.db import get_db
 from app.dependencies import require_roles
+from app.document_links import create_link, storage_unavailable
 from app.errors import field_error
 from app.models import (
     ApplicationStatus,
@@ -25,13 +27,14 @@ from app.models import (
     expected_documents,
 )
 from app.schemas import (
+    DocumentLink,
     DocumentOut,
     MentorMeResponse,
     MentorRegistrationRequest,
     MentorRegistrationResponse,
 )
 from app.security import hash_password
-from app.storage import Storage, StorageError, get_storage
+from app.storage import Storage, StorageError, StorageUnavailableError, get_storage
 
 router = APIRouter(prefix="/api/v1/mentors", tags=["mentors"])
 
@@ -164,6 +167,7 @@ def get_my_application(user: User = Depends(mentor_only), db: Session = Depends(
         413: {"description": "File is larger than the allowed size"},
         415: {"description": "File is not a PDF, JPG or PNG"},
         422: {"description": "Empty file, unknown document type, or a spouse document from an unmarried applicant"},
+        503: {"description": "The document storage is not available"},
     },
 )
 async def upload_document(
@@ -216,7 +220,9 @@ async def upload_document(
     original_filename = PurePath(file.filename or "document").name[:255]
 
     try:
-        storage.save(storage_key, data, content_type)
+        await run_in_threadpool(storage.save, storage_key, data, content_type)
+    except StorageUnavailableError:
+        raise storage_unavailable()
     except StorageError:
         raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail="Could not store the file")
 
@@ -235,7 +241,7 @@ async def upload_document(
         db.commit()
     except Exception:
         db.rollback()
-        storage.delete(storage_key)
+        await run_in_threadpool(storage.delete, storage_key)
         raise
     return DocumentOut.model_validate(document)
 
@@ -244,3 +250,27 @@ async def upload_document(
 def list_my_documents(user: User = Depends(mentor_only), db: Session = Depends(get_db)) -> list[DocumentOut]:
     application = _get_own_application(user, db)
     return [DocumentOut.model_validate(d) for d in application.documents]
+
+
+@router.get(
+    "/me/documents/{document_id}/link",
+    response_model=DocumentLink,
+    summary="Get a temporary link to my document",
+    responses={
+        404: {"description": "Document not found"},
+        503: {"description": "The document storage is not available"},
+    },
+)
+def get_my_document_link(
+    document_id: uuid.UUID,
+    response: Response,
+    user: User = Depends(mentor_only),
+    db: Session = Depends(get_db),
+    storage: Storage = Depends(get_storage),
+) -> DocumentLink:
+    """The link expires after 5 minutes at most. Another applicant's document returns `404`."""
+    application = _get_own_application(user, db)
+    document = db.get(MentorDocument, document_id)
+    if document is None or document.application_id != application.id:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Document not found")
+    return create_link(document, storage, response)

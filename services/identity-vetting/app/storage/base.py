@@ -1,8 +1,7 @@
 """Storage interface for private documents.
 
-The API only talks to this interface. LocalStorage is used today; a MinIO (S3)
-implementation can be added later and selected in app.storage.get_storage
-without changing any endpoint.
+The API only talks to this interface. The implementation (a local folder or MinIO)
+is selected in app.storage.get_storage.
 """
 
 from abc import ABC, abstractmethod
@@ -10,6 +9,14 @@ from abc import ABC, abstractmethod
 
 class StorageError(Exception):
     """Raised when a file cannot be stored or read."""
+
+
+class StorageUnavailableError(StorageError):
+    """Raised when the storage server cannot be reached or refuses the request."""
+
+
+class LinksNotSupportedError(StorageError):
+    """Raised when the storage cannot create signed links."""
 
 
 class Storage(ABC):
@@ -28,3 +35,7 @@ class Storage(ABC):
     @abstractmethod
     def exists(self, key: str) -> bool:
         """Return True if data is stored under key."""
+
+    def signed_url(self, key: str, filename: str, content_type: str, expires_seconds: int) -> str:
+        """Return a temporary link that downloads the file without signing in."""
+        raise LinksNotSupportedError("This storage does not support signed links")

@@ -1,13 +1,17 @@
 """Coordinator-only endpoints."""
 
-from fastapi import APIRouter, Depends, Query
+import uuid
+
+from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.db import get_db
 from app.dependencies import require_roles
+from app.document_links import create_link
 from app.models import ApplicationStatus, MentorApplication, MentorDocument, MentorProfile, Role, User
-from app.schemas import ApplicationSummary
+from app.schemas import ApplicationSummary, DocumentLink, DocumentOut
+from app.storage import Storage, get_storage
 
 router = APIRouter(prefix="/api/v1/coordinator", tags=["coordinator"])
 
@@ -55,3 +59,44 @@ def list_mentor_applications(
         )
         for application, user, profile, count in db.execute(query).all()
     ]
+
+
+@router.get(
+    "/mentor-applications/{application_id}/documents",
+    response_model=list[DocumentOut],
+    summary="List the documents of a mentor application",
+    responses={404: {"description": "Application not found"}},
+)
+def list_application_documents(
+    application_id: uuid.UUID,
+    coordinator: User = Depends(coordinator_only),
+    db: Session = Depends(get_db),
+) -> list[DocumentOut]:
+    application = db.get(MentorApplication, application_id)
+    if application is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Mentor application not found")
+    return [DocumentOut.model_validate(d) for d in application.documents]
+
+
+@router.get(
+    "/mentor-applications/{application_id}/documents/{document_id}/link",
+    response_model=DocumentLink,
+    summary="Get a temporary link to a mentor's document",
+    responses={
+        404: {"description": "Document not found in this application"},
+        503: {"description": "The document storage is not available"},
+    },
+)
+def get_application_document_link(
+    application_id: uuid.UUID,
+    document_id: uuid.UUID,
+    response: Response,
+    coordinator: User = Depends(coordinator_only),
+    db: Session = Depends(get_db),
+    storage: Storage = Depends(get_storage),
+) -> DocumentLink:
+    """The link expires after 5 minutes at most."""
+    document = db.get(MentorDocument, document_id)
+    if document is None or document.application_id != application_id:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Document not found")
+    return create_link(document, storage, response)
