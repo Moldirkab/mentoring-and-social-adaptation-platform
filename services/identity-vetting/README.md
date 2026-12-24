@@ -19,6 +19,7 @@ applications and their documents, and role/organisation checks.
   - `storage/` — storage interface (`base.py`), MinIO (`minio.py`) and a local private folder (`local.py`)
   - `document_links.py` — temporary links to documents
   - `models.py`, `schemas.py`, `security.py`, `dependencies.py`, `errors.py`, `seed.py`
+  - `create_admin.py` — command that creates the first system administrator
 - `migrations/` — Alembic database migrations
 - `tests/` — service tests
 - `docker/initdb/` — creates the test database when the PostgreSQL container starts for the first time
@@ -41,13 +42,30 @@ docker compose up -d --build
 This starts PostgreSQL 16 (on host port 5433), the document storage (port 9000, web console on port 9001)
 and the API (on port 8000), and applies the migrations.
 
-Load fake demo data (two organisations, two coordinators, one graduate mentee, one administrator):
+Load fake demo data (two organisations, two coordinators, one graduate mentee):
 
 ```bash
 docker compose exec api python -m app.seed
 ```
 
 All demo accounts use the fake password `DemoPass123`.
+
+### Create the first system administrator
+
+```bash
+docker compose exec api python -m app.create_admin
+```
+
+The command asks for an email, a name and a password (at least 12 characters, with a letter and a digit).
+The password is hidden while typing and only its Argon2id hash is stored.
+
+- There is no API endpoint for this. Only someone with access to the server can run the command.
+- It works only while no administrator exists, including deactivated ones. Running it again changes nothing.
+- If the email belongs to another account, it refuses. It never changes the role of an existing account.
+- A forgotten password cannot be reset yet (see [Not implemented yet](#not-implemented-yet)).
+
+Databases filled by an older version of `app.seed` still contain the demo administrator `admin@example.org`,
+whose password is public. Never use such a database for real data.
 
 - Health check: <http://localhost:8000/health>
 - Interactive API documentation (Swagger UI): <http://localhost:8000/docs>
@@ -263,6 +281,7 @@ Other errors use `{"detail": "<message>"}` with the status codes `401` (not sign
 
 ## Not implemented yet
 
+- Resetting the administrator's password and adding more administrators
 - Email confirmation and password reset (FR-14)
 - Sign-in throttling / account lockout (NFR-01)
 - Refresh tokens
