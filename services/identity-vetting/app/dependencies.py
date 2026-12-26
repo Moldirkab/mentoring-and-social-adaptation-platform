@@ -15,10 +15,14 @@ from app.security import decode_access_token
 _bearer = HTTPBearer(auto_error=False)
 
 
-def get_current_user(
+def get_signed_in_user(
     credentials: HTTPAuthorizationCredentials | None = Depends(_bearer),
     db: Session = Depends(get_db),
 ) -> User:
+    """The signed-in user, even if they still have a temporary password.
+
+    Use it only for changing the password. All other endpoints need get_current_user.
+    """
     unauthorized = HTTPException(
         status_code=status.HTTP_401_UNAUTHORIZED,
         detail="Not authenticated",
@@ -35,6 +39,14 @@ def get_current_user(
     user = db.get(User, user_id)
     if user is None or not user.is_active:
         raise unauthorized
+    return user
+
+
+def get_current_user(user: User = Depends(get_signed_in_user)) -> User:
+    if user.must_change_password:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN, detail="Change your temporary password first"
+        )
     return user
 
 
