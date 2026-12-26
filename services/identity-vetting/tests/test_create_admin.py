@@ -131,8 +131,14 @@ def test_public_registration_cannot_create_an_administrator(client, registration
     assert count_users(db) == 0
 
 
-def test_no_endpoint_mentions_administrator_creation(client):
-    assert not [path for path in client.get("/openapi.json").json()["paths"] if "admin" in path]
+def test_no_endpoint_creates_administrators(client):
+    paths = client.get("/openapi.json").json()["paths"]
+    creating = {path for path, methods in paths.items() if "post" in methods and "/admin" in path}
+    assert creating == {
+        "/api/v1/admin/organisations",
+        "/api/v1/admin/coordinators",
+        "/api/v1/admin/coordinators/{coordinator_id}/temporary-password",
+    }
 
 
 def test_demo_data_has_no_administrator(db):

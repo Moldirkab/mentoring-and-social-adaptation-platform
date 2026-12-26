@@ -37,3 +37,25 @@ def test_existing_mentor_survives_migration_0002():
     with engine.connect() as conn:
         rows = conn.execute(text("SELECT marital_status FROM mentor_profiles")).all()
     assert rows == [(None,)]
+
+
+def test_existing_users_keep_their_passwords_after_migration_0003():
+    config = alembic_config()
+    command.downgrade(config, "0002")
+    try:
+        with engine.begin() as conn:
+            conn.execute(
+                text(
+                    "INSERT INTO users (id, email, password_hash, role, first_name, last_name, is_active, created_at) "
+                    "VALUES (:id, 'old@example.org', 'x', 'SYSTEM_ADMIN', 'Old', 'Admin', true, now())"
+                ),
+                {"id": USER_ID},
+            )
+    finally:
+        command.upgrade(config, "head")
+
+    with engine.connect() as conn:
+        row = conn.execute(
+            text("SELECT password_hash, must_change_password, temporary_password_expires_at FROM users")
+        ).one()
+    assert row == ("x", False, None)

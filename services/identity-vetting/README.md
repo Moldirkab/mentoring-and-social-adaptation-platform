@@ -10,12 +10,13 @@ Responsible for user identity, authentication, authorization, and mentor verific
 
 **Implemented so far:** mentor self-registration, sign-in, the applicant's own application and
 document uploads, private document storage in MinIO with temporary links, the coordinator's list of
-applications and their documents, and role/organisation checks.
+applications and their documents, organisations and coordinator accounts managed by the administrator,
+temporary passwords, and role/organisation checks.
 
 ## Folders
 
 - `app/` — service source code
-  - `routers/` — API endpoints (`auth`, `mentors`, `coordinator`, `users`)
+  - `routers/` — API endpoints (`auth`, `mentors`, `coordinator`, `admin`, `users`)
   - `storage/` — storage interface (`base.py`), MinIO (`minio.py`) and a local private folder (`local.py`)
   - `document_links.py` — temporary links to documents
   - `models.py`, `schemas.py`, `security.py`, `dependencies.py`, `errors.py`, `seed.py`
@@ -105,6 +106,7 @@ development values. To run the API, the seed script or Alembic without Docker, f
 | `DATABASE_URL`       | `postgresql+psycopg://identity:identity@localhost:5433/identity_vetting` | PostgreSQL connection                 |
 | `JWT_SECRET`         | none, **required**                                                      | Secret for signing access tokens      |
 | `JWT_EXPIRE_MINUTES` | `15`                                                                    | Access token lifetime (NFR-01)        |
+| `TEMPORARY_PASSWORD_HOURS` | `72`                                                              | Lifetime of a temporary password      |
 | `MAX_UPLOAD_MB`      | `10`                                                                    | Maximum document size (NFR-16)        |
 | `STORAGE_BACKEND`    | `local` (`minio` in Docker Compose)                                     | Where documents are stored            |
 | `STORAGE_DIR`        | `./storage`                                                             | Private folder of the `local` backend |
@@ -124,6 +126,7 @@ The full, always up-to-date description is the generated OpenAPI specification a
 | ------ | ---------------------------------- | ------------------------------- | ---------------------------------------------- |
 | POST   | `/mentors/register`                | Anyone                          | Register as a mentor applicant                 |
 | POST   | `/auth/login`                      | Anyone                          | Sign in and get an access token                |
+| POST   | `/auth/change-password`            | Any signed-in user              | Change own password                            |
 | GET    | `/mentors/me`                      | `MENTOR_CANDIDATE`, `MENTOR`    | Own profile, application status and documents  |
 | POST   | `/mentors/me/documents`            | `MENTOR_CANDIDATE`, `MENTOR`    | Upload an application document                 |
 | GET    | `/mentors/me/documents`            | `MENTOR_CANDIDATE`, `MENTOR`    | List own documents                             |
@@ -131,6 +134,10 @@ The full, always up-to-date description is the generated OpenAPI specification a
 | GET    | `/coordinator/mentor-applications` | `NGO_COORDINATOR`               | All mentor applications                        |
 | GET    | `/coordinator/mentor-applications/{application_id}/documents` | `NGO_COORDINATOR` | Documents of an application       |
 | GET    | `/coordinator/mentor-applications/{application_id}/documents/{document_id}/link` | `NGO_COORDINATOR` | Temporary link to a document |
+| POST, GET | `/admin/organisations`          | `SYSTEM_ADMIN`                  | Add or list organisations                      |
+| POST, GET | `/admin/coordinators`           | `SYSTEM_ADMIN`                  | Create or list coordinators                    |
+| PATCH  | `/admin/coordinators/{coordinator_id}` | `SYSTEM_ADMIN`              | Suspend or reactivate a coordinator            |
+| POST   | `/admin/coordinators/{coordinator_id}/temporary-password` | `SYSTEM_ADMIN` | New temporary password           |
 | GET    | `/users/{user_id}`                 | Self, coordinator, admin (see below) | Account data of a user                    |
 | GET    | `/health`                          | Anyone                          | Service and database status                    |
 
@@ -181,9 +188,34 @@ Errors: `409` if the email is already registered, `422` for validation errors.
 ### POST /api/v1/auth/login
 
 Body: `{"email": "...", "password": "..."}`. Returns
-`{"access_token": "...", "token_type": "bearer", "expires_in": 900}`.
+`{"access_token": "...", "token_type": "bearer", "expires_in": 900, "must_change_password": false}`.
 Any failure returns `401 {"detail": "Invalid email or password"}`, so the response does not reveal
 whether the email exists.
+
+If the password is correct but is a temporary one that has expired, it returns `403`.
+
+### Coordinator accounts
+
+Coordinators cannot register themselves. The administrator creates each account:
+
+1. Add the organisation: `POST /admin/organisations` with `{"name": "...", "city": "..."}`.
+2. Create the coordinator: `POST /admin/coordinators` with `email`, `first_name`, `last_name`, optional
+   `patronymic` and `organisation_id`. The server sets the role.
+3. The response contains `temporary_password` and `expires_at`. The password is shown only once and only its
+   hash is stored. The administrator passes it on privately; the service does not send emails yet.
+4. The coordinator signs in. While `must_change_password` is `true`, every other protected endpoint returns
+   `403`.
+5. The coordinator calls `POST /auth/change-password` with
+   `{"current_password": "...", "new_password": "..."}` (`204` on success).
+
+If the temporary password is lost or has expired, the administrator creates a new one. `PATCH
+/admin/coordinators/{coordinator_id}` with `{"is_active": false}` suspends an account at once, also for a
+coordinator who is signed in.
+
+Changing a password does not cancel access tokens issued earlier; they expire after 15 minutes at most.
+
+Errors: `409` for an organisation name or email that already exists, `422` for invalid fields or an unknown
+organisation, `404` if the ID is not a coordinator.
 
 ### POST /api/v1/mentors/me/documents
 
@@ -277,13 +309,16 @@ Other errors use `{"detail": "<message>"}` with the status codes `401` (not sign
 - Mentor applicants cannot read mentee accounts or call coordinator endpoints (`403`).
 - Mentors do not belong to an organisation: every coordinator can see every mentor applicant and application.
 - Coordinators see other users (for example mentees) only within their own organisation (FR-18).
+- Only the system administrator can manage organisations and coordinators. Administrators cannot be created or
+  changed through the API.
 - Asking for another user's ID as an applicant returns `403` whether or not the user exists.
 
 ## Not implemented yet
 
 - Resetting the administrator's password and adding more administrators
+- Moving a coordinator to another organisation, and editing organisations
 - Email confirmation and password reset (FR-14)
 - Sign-in throttling / account lockout (NFR-01)
 - Refresh tokens
 - Coordinator review: verifying documents, approving or rejecting applications, notifications (FR-04)
-- Audit log of document views (NFR-02)
+- Audit log of document views and administrator actions (NFR-02, FR-19)
