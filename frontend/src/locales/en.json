@@ -64,6 +64,9 @@
   "validation.consentDate": "The consent date cannot be in the future.",
   "validation.consentProof": "Add a scan of the consent or enter its number.",
   "validation.consentChecked": "Confirm that you have checked the signed consent.",
+  "validation.graduateYoung": "You can register yourself from the age of 18. If you are younger, staff of your institution can register you.",
+  "validation.graduateAge": "The programme is for graduates from 18 to 23 years old.",
+  "validation.graduationYear": "Enter the year with four digits. It must be after your birth year and not in the future.",
 
   "fields.email": "Email",
   "fields.password": "Password",
@@ -153,7 +156,7 @@
   "auth.registerMentorText": "Fill in the application and upload your documents. A coordinator will review them.",
   "auth.registerMentorLink": "Start the application",
   "auth.graduate": "I am a graduate",
-  "auth.registerGraduateText": "For graduates of orphanages and boarding schools aged 18 or older who are looking for a mentor.",
+  "auth.registerGraduateText": "For graduates of orphanages and boarding schools aged 18–23 who are looking for a mentor.",
   "auth.registerGraduateLink": "Register as a graduate",
   "auth.registerOthers": "Accounts for children, institution staff and coordinators are created for them. If you received a temporary password, choose \"Sign in\".",
   "auth.setPasswordTitle": "Set your password",
@@ -251,6 +254,7 @@
   "documents.wait": "Wait until the files are processed.",
   "documents.removeTitle": "Remove this document?",
   "documents.removeText": "The file {name} will be deleted from the server.",
+  "documents.addFile": "Add another file",
 
   "document.MENTORSHIP_APPLICATION": "Application to become a mentor",
   "document.ID_DOCUMENT": "Identity document",
@@ -264,6 +268,9 @@
   "document.SPOUSE_NARCOLOGY_CERTIFICATE": "Spouse's narcology certificate",
   "document.SPOUSE_PSYCHIATRIC_CERTIFICATE": "Spouse's psychiatric certificate",
   "document.SPOUSE_CRIMINAL_RECORD_CERTIFICATE": "Spouse's criminal record certificate",
+  "document.INSTITUTION_CERTIFICATE": "Certificate from the orphanage or boarding school",
+  "document.GUARDIANSHIP_DOCUMENT": "Guardianship document",
+  "document.SCHOOL_LEAVING_CERTIFICATE": "School leaving certificate",
 
   "notFound.title": "There is no such planet",
   "notFound.text": "Page not found. The link may be out of date.",
@@ -272,7 +279,20 @@
   "notFound.home": "Go to home",
 
   "graduate.title": "Graduate registration",
-  "graduate.soon": "Online registration for graduates is not open yet. It will appear on this page.",
+  "graduate.subtitle": "For graduates of orphanages and boarding schools aged 18–23. A coordinator reviews every application.",
+  "graduate.step1": "About you",
+  "graduate.ageHint": "From 18 to 23 years old.",
+  "graduate.institutionTitle": "Your orphanage or boarding school",
+  "graduate.institution": "Name of the institution",
+  "graduate.year": "Year you left it",
+  "graduate.documentsIntro": "Upload at least one document that proves you lived or studied in the institution. PDF, JPG or PNG, up to 10 MB per file.",
+  "graduate.documentRequired": "Upload at least one document to continue.",
+  "graduate.documentLimit": "The application already has {max} files. Remove one to add another.",
+  "graduate.confirm": "I am a graduate of this institution, and my answers and documents are correct.",
+  "graduate.comment": "Coordinator's comment:",
+  "graduate.correct": "Correct and resubmit",
+  "graduate.notApplicant": "This account is not a graduate account.",
+  "graduate.consentText": "I agree that the platform collects, stores and uses the personal data and documents that I provide (name, date of birth, contact details, information about my orphanage or boarding school and documents that prove it) to check my application and, after approval, to find a mentor for me. Coordinators who review applications can see them after I submit the application.",
 
   "home.title": "Welcome!",
   "home.text": "You are signed in. The pages for your role are not ready yet; they will appear here.",
@@ -369,5 +389,11 @@
   "children.downloadScan": "Download the consent",
   "children.confirm": "I have checked the signed consent and the information about the child is correct.",
   "children.exists": "This child, username or email is already registered. Check the list or choose another username.",
-  "children.uncertain": "The connection failed. The child may already be saved: check the list before you try again."
+  "children.uncertain": "The connection failed. The child may already be saved: check the list before you try again.",
+
+  "graduateStatusText.DRAFT": "The application has not been submitted yet.",
+  "graduateStatusText.PENDING": "A coordinator will check your answers and documents. They cannot be changed during the review.",
+  "graduateStatusText.APPROVED": "Welcome! Your application has been approved, and you are now a mentee of the platform. Your personal pages will appear here later.",
+  "graduateStatusText.REJECTED": "Your application has been rejected. You can correct it and submit it again.",
+  "graduateStatusText.SUSPENDED": "Your account is suspended. Contact a coordinator."
 }

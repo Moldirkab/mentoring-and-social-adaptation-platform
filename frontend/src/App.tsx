@@ -2,7 +2,8 @@ import { useEffect } from 'react';
 import { Route, Routes, useLocation } from 'react-router-dom';
 import { Layout } from './components/Layout';
 import { useI18n, type MessageKey } from './i18n/I18nProvider';
-import { ApplyRoute, HomeRedirect, Protected } from './components/routes';
+import { GRADUATE_ROLES, HomeRedirect, MENTOR_ROLES, Protected, RegistrationRoute } from './components/routes';
+import { ApplyPage } from './pages/ApplyPage';
 import { CoordinatorsPage } from './pages/admin/CoordinatorsPage';
 import { OrganisationsPage } from './pages/admin/OrganisationsPage';
 import { ChildrenPage } from './pages/ChildrenPage';
@@ -47,8 +48,8 @@ export function App() {
           <Route path="/" element={<HomeRedirect />} />
           <Route path="/login" element={<LoginPage />} />
           <Route path="/set-password" element={<SetPasswordPage />} />
-          <Route path="/apply" element={<ApplyRoute />} />
-          <Route path="/graduates" element={<GraduatePage />} />
+          <Route path="/apply" element={<RegistrationRoute roles={MENTOR_ROLES}><ApplyPage /></RegistrationRoute>} />
+          <Route path="/graduates" element={<RegistrationRoute roles={GRADUATE_ROLES}><GraduatePage /></RegistrationRoute>} />
           <Route path="/home" element={<Protected><HomePage /></Protected>} />
           <Route path="/admin/organisations" element={<Protected roles={['SYSTEM_ADMIN']}><OrganisationsPage /></Protected>} />
           <Route path="/admin/coordinators" element={<Protected roles={['SYSTEM_ADMIN']}><CoordinatorsPage /></Protected>} />

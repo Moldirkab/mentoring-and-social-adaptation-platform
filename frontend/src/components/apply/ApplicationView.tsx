@@ -10,7 +10,7 @@ import { Badge, Button } from '../ui';
 import { DocumentsCount, DocumentsSection } from './DocumentsSection';
 import { textToAvailability, textToCity } from './form';
 
-const TONES: Record<MentorStatus, 'neutral' | 'gold' | 'teal' | 'danger'> = { DRAFT: 'neutral', PENDING: 'gold', APPROVED: 'teal', REJECTED: 'danger', SUSPENDED: 'danger' };
+export const STATUS_TONES: Record<MentorStatus, 'neutral' | 'gold' | 'teal' | 'danger'> = { DRAFT: 'neutral', PENDING: 'gold', APPROVED: 'teal', REJECTED: 'danger', SUSPENDED: 'danger' };
 
 /** Confirmation, status, documents and answers of a submitted application. Read-only. */
 export function ApplicationView({ me, justSubmitted, onChange, onSignOut, onStale }: {
@@ -67,7 +67,7 @@ export function ApplicationView({ me, justSubmitted, onChange, onSignOut, onStal
       <section className={`card${justSubmitted ? ' subhead' : ''}`}>
         <div className="section-head">
           <h2 tabIndex={-1} id="application-status">{t('apply.statusTitle')}</h2>
-          <Badge tone={TONES[me.status]}>{t(`mentorStatus.${me.status}` as MessageKey)}</Badge>
+          <Badge tone={STATUS_TONES[me.status]}>{t(`mentorStatus.${me.status}` as MessageKey)}</Badge>
         </div>
         <p>{t(`mentorStatusText.${me.status}` as MessageKey)}</p>
         {me.submitted_at && <p className="muted">{t('apply.submittedAt', { date: formatDateTime(me.submitted_at) })}</p>}

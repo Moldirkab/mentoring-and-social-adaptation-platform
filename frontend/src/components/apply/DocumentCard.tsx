@@ -1,7 +1,6 @@
-import { useRef, useState, type DragEvent } from 'react';
+import { useEffect, useRef, useState, type DragEvent } from 'react';
 import { errorCode } from '../../api/client';
-import { mentorErrorKey, useMentorApi } from '../../api/mentorApi';
-import type { DocumentType, MentorDocument } from '../../api/mentorTypes';
+import { mentorErrorKey } from '../../api/mentorApi';
 import { useI18n, type MessageKey } from '../../i18n/I18nProvider';
 import { CloudIcon, FileIcon } from '../Illustrations';
 import { Badge, Button, ConfirmDialog, ProgressBar } from '../ui';
@@ -25,19 +24,47 @@ export function downloadFrom(url: string) {
   setTimeout(() => frame.remove(), 60_000);
 }
 
-/** A chosen file that is not on the server yet. */
-interface Selected { file: File; replaces?: MentorDocument; progress: number | null; error?: MessageKey; canRetry?: boolean }
+/** A file dropped next to a card would replace the page and end the applicant's session. */
+export function useNoFileDrop(active: boolean) {
+  useEffect(() => {
+    if (!active) return;
+    const stop = (e: Event) => e.preventDefault();
+    window.addEventListener('dragover', stop);
+    window.addEventListener('drop', stop);
+    return () => {
+      window.removeEventListener('dragover', stop);
+      window.removeEventListener('drop', stop);
+    };
+  }, [active]);
+}
 
-interface Props {
-  type: DocumentType;
-  /** Normally one file. Older drafts can have more. */
-  documents: MentorDocument[];
+/** What the card needs from a document of any application. */
+interface UploadedDocument { id: string; document_type: string; original_filename: string; size_bytes: number }
+interface DocumentApi<D extends UploadedDocument> {
+  listDocuments(): Promise<D[]>;
+  uploadDocument(type: D['document_type'], file: File, onProgress: (sent: number) => void): Promise<D>;
+  deleteDocument(id: string): Promise<void>;
+  getDocumentLink(id: string, disposition: 'inline' | 'attachment'): Promise<string>;
+}
+
+/** A chosen file that is not on the server yet. */
+interface Selected<D> { file: File; replaces?: D; progress: number | null; error?: MessageKey; canRetry?: boolean }
+
+interface Props<D extends UploadedDocument> {
+  api: DocumentApi<D>;
+  type: D['document_type'];
+  /** Normally one file, unless `multiple` is set. Older drafts can have more. */
+  documents: D[];
   required: boolean;
+  /** Any number of files, and none of them is marked as required or optional. */
+  multiple?: boolean;
+  /** Only with `multiple`: false when the application has the largest number of files. */
+  canAdd?: boolean;
   editable: boolean;
   /** The next document to upload is highlighted. */
   highlighted: boolean;
-  onUploaded: (doc: MentorDocument) => void;
-  onDeleted: (doc: MentorDocument) => void;
+  onUploaded: (doc: D) => void;
+  onDeleted: (doc: D) => void;
   onBusy: (busy: boolean) => void;
   /** The session ended, or the application was submitted in another tab. */
   onStale: (error: unknown) => void;
@@ -46,17 +73,16 @@ interface Props {
 const isStale = (e: unknown) => ['session_expired', 'conflict'].includes(errorCode(e));
 
 /** One document of the application: its file with actions, or an upload area. */
-export function DocumentCard({ type, documents, required, editable, highlighted, onUploaded, onDeleted, onBusy, onStale }: Props) {
+export function DocumentCard<D extends UploadedDocument>({ api, type, documents, required, multiple = false, canAdd = true, editable, highlighted, onUploaded, onDeleted, onBusy, onStale }: Props<D>) {
   const { t, formatNumber } = useI18n();
-  const api = useMentorApi();
   // The file stays in memory only until it is uploaded.
-  const [selected, setSelected] = useState<Selected | null>(null);
-  const [error, setError] = useState<{ key: MessageKey; download?: MentorDocument } | null>(null);
-  const [removing, setRemoving] = useState<MentorDocument | null>(null);
+  const [selected, setSelected] = useState<Selected<D> | null>(null);
+  const [error, setError] = useState<{ key: MessageKey; download?: D } | null>(null);
+  const [removing, setRemoving] = useState<D | null>(null);
   const [busy, setBusy] = useState(false);
   const input = useRef<HTMLInputElement>(null);
   const heading = useRef<HTMLHeadingElement>(null);
-  const replaces = useRef<MentorDocument | undefined>(undefined);
+  const replaces = useRef<D | undefined>(undefined);
   const name = t(`document.${type}` as MessageKey);
   const uploading = !!selected && !selected.error;
   const locked = busy || uploading;
@@ -77,15 +103,15 @@ export function DocumentCard({ type, documents, required, editable, highlighted,
     }
   };
 
-  const upload = (file: File, old?: MentorDocument, isRetry = false) => work(async () => {
+  const upload = (file: File, old?: D, isRetry = false) => work(async () => {
     setError(null);
     setSelected({ file, replaces: old, progress: 0 });
-    let doc: MentorDocument | undefined;
+    let doc: D | undefined;
     try {
       if (isRetry) {
         // The connection may have failed after the server saved the file. Do not save it twice.
         const known = documents.map((d) => d.id);
-        doc = (await api.getMe()).documents.find((d) => d.document_type === type && !known.includes(d.id)
+        doc = (await api.listDocuments()).find((d) => d.document_type === type && !known.includes(d.id)
           && d.original_filename === file.name && d.size_bytes === file.size);
       }
       doc ??= await api.uploadDocument(type, file, (progress) => setSelected((s) => s && { ...s, progress }));
@@ -111,19 +137,19 @@ export function DocumentCard({ type, documents, required, editable, highlighted,
     setSelected(null);
   });
 
-  const choose = (file: File | undefined, old?: MentorDocument) => {
+  const choose = (file: File | undefined, old?: D) => {
     if (!file || locked) return;
     const problem = checkFile(file);
     if (problem) setSelected({ file, replaces: old, progress: null, error: problem });
     else void upload(file, old);
   };
 
-  const pick = (old?: MentorDocument) => {
+  const pick = (old?: D) => {
     replaces.current = old;
     input.current?.click();
   };
 
-  const remove = async (doc: MentorDocument) => {
+  const remove = async (doc: D) => {
     setBusy(true);
     setError(null);
     await work(async () => {
@@ -140,7 +166,7 @@ export function DocumentCard({ type, documents, required, editable, highlighted,
     setRemoving(null);
   };
 
-  const view = async (doc: MentorDocument) => {
+  const view = async (doc: D) => {
     setError(null);
     // The tab is opened before the request, otherwise browsers block it as a pop-up.
     const tab = window.open('', '_blank');
@@ -159,7 +185,7 @@ export function DocumentCard({ type, documents, required, editable, highlighted,
     }
   };
 
-  const download = async (doc: MentorDocument) => {
+  const download = async (doc: D) => {
     setError(null);
     try {
       downloadFrom(await api.getDocumentLink(doc.id, 'attachment'));
@@ -171,10 +197,10 @@ export function DocumentCard({ type, documents, required, editable, highlighted,
 
   const drop = (e: DragEvent) => {
     e.preventDefault();
-    if (editable && documents.length < 2) choose(e.dataTransfer.files[0], documents[0]);
+    if (editable && (multiple ? canAdd : documents.length < 2)) choose(e.dataTransfer.files[0], multiple ? undefined : documents[0]);
   };
 
-  const action = (key: MessageKey, doc: MentorDocument, onClick: () => void, disabled = false) => (
+  const action = (key: MessageKey, doc: D, onClick: () => void, disabled = false) => (
     <button type="button" className="text-button" disabled={disabled} onClick={onClick} aria-label={`${t(key)}: ${doc.original_filename}`}>{t(key)}</button>
   );
 
@@ -188,7 +214,7 @@ export function DocumentCard({ type, documents, required, editable, highlighted,
     <li className={`document-card${highlighted ? ' document-card--next' : ''}`} onDrop={drop}>
       <div className="document-head">
         <FileIcon done={documents.length > 0} />
-        <h4 ref={heading} tabIndex={-1}>{name} <span className="document-need">{t(required ? 'documents.required' : 'documents.optional')}</span></h4>
+        <h4 ref={heading} tabIndex={-1}>{name}{!multiple && <> <span className="document-need">{t(required ? 'documents.required' : 'documents.optional')}</span></>}</h4>
         {status}
       </div>
 
@@ -198,12 +224,12 @@ export function DocumentCard({ type, documents, required, editable, highlighted,
           <span className="document-actions">
             {action('actions.view', d, () => void view(d))}
             {action('actions.download', d, () => void download(d))}
-            {editable && documents.length === 1 && action('actions.replace', d, () => pick(d), locked)}
+            {editable && !multiple && documents.length === 1 && action('actions.replace', d, () => pick(d), locked)}
             {editable && action('actions.remove', d, () => setRemoving(d), locked)}
           </span>
         </div>
       ))}
-      {editable && documents.length > 1 && !locked && <p className="field-hint">{t('documents.several')}</p>}
+      {editable && !multiple && documents.length > 1 && !locked && <p className="field-hint">{t('documents.several')}</p>}
 
       {selected && (
         <div className="document-selected">
@@ -229,10 +255,10 @@ export function DocumentCard({ type, documents, required, editable, highlighted,
         </div>
       )}
 
-      {editable && !documents.length && !selected && (
-        <button type="button" className="document-pick" onClick={() => pick()} disabled={locked} aria-label={`${t('documents.choose')}: ${name}`}>
+      {editable && (multiple ? canAdd : !documents.length) && !selected && (
+        <button type="button" className="document-pick" onClick={() => pick()} disabled={locked} aria-label={`${t(documents.length ? 'documents.addFile' : 'documents.choose')}: ${name}`}>
           <CloudIcon />
-          <strong>{t('documents.choose')}</strong>
+          <strong>{t(documents.length ? 'documents.addFile' : 'documents.choose')}</strong>
           <span>{t('documents.formats')}</span>
         </button>
       )}

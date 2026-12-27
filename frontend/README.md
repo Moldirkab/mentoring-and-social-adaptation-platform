@@ -3,7 +3,8 @@
 The frontend of the platform, built with **React, TypeScript and Vite**. It works with the real backend services.
 The earlier clickable prototype with sample data is a separate application in [`prototype/`](../prototype/).
 
-**Implemented so far:** sign-in for every role (`/login`), mentor registration (`/apply`), the administrator pages for
+**Implemented so far:** sign-in for every role (`/login`), mentor registration (`/apply`), graduate registration
+(`/graduates`), the administrator pages for
 organisations and coordinators (`/admin/...`) and the registration of children by staff of their institution
 (`/children`), in Russian, Kazakh and English.
 
@@ -48,7 +49,7 @@ must first set their own on `/set-password`; administrators need at least 12 cha
 `/apply`, the administrator to `/admin/organisations`, orphanage and boarding school staff to `/children`, and other roles go to
 `/home`, a welcome page until their own pages are built.
 
-Graduates have a button to `/graduates`, which says that online registration is not open yet; the form is not built.
+Graduates go to `/graduates`, before and after their approval.
 
 The role is read from the access token and only decides which page is shown. The service checks the role on every request.
 A suspended account gets the same message as a wrong password, because the service does not reveal which accounts exist.
@@ -84,11 +85,22 @@ Each document needs one file. It is uploaded right after it is chosen. "Replace"
 one is saved. "View" opens a new tab and "Download" saves the file; both use a temporary link that the service creates
 only for the owner of the document.
 
+## Graduate registration
+
+Graduates of orphanages and boarding schools aged 18-23 register themselves on `/graduates` in four steps: about you,
+account, documents, review. Step 2 creates the account with a draft application. At least one document is needed; each
+type can have several files, up to 10 in total. After a rejection the page shows the coordinator's comment, and the
+graduate can correct the application and submit it again. The page needs the `/graduates` endpoints of the service.
+
+The consent text `graduate.consentText` belongs to `CONSENT_VERSION` in `app/routers/graduates.py` of the service.
+Change both together.
+
 ## Structure
 
 - `src/api/` — `client.ts` sends requests and keeps the session; the other files contain endpoints and types
 - `src/pages/` — pages
-- `src/components/` — shared components; `routes.tsx` protects pages; `apply/` contains the registration steps, `admin/` the administrator dialogs, `children/` the child registration and profile
+- `src/components/` — shared components; `routes.tsx` protects pages; `apply/` contains the registration steps, `admin/` the administrator dialogs, `children/` the child registration and profile,
+  `graduate/` the graduate registration
 - `src/i18n/`, `src/locales/` — language support and translations
 - `src/styles/` — global styles
 - `tests/` — tests

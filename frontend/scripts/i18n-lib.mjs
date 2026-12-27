@@ -47,6 +47,8 @@ export function dynamicKeys() {
   add('meetingFormat', enumValues('MEETING_FORMATS', 'mentorTypes.ts'));
   add('document', enumValues('APPLICANT_DOCUMENTS', 'mentorTypes.ts'));
   add('document', enumValues('SPOUSE_DOCUMENTS', 'mentorTypes.ts'));
+  add('document', enumValues('GRADUATE_DOCUMENTS', 'graduateApi.ts'));
+  add('graduateStatusText', enumValues('MENTOR_STATUSES', 'mentorTypes.ts'));
   return keys;
 }
 
