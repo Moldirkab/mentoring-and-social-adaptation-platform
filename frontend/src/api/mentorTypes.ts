@@ -53,6 +53,8 @@ export interface MentorRegistrationResult {
   email: string;
   role: string;
   status: MentorStatus;
+  /** The account can be used only after the link in this email is opened. */
+  email_sent: boolean;
 }
 
 export interface MentorDocument {

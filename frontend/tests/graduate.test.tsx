@@ -30,7 +30,7 @@ type Reply = [status: number, body?: unknown];
 async function open(replies: Record<string, Reply | (() => Reply)> = {}, { role = '', path = '/graduates' } = {}) {
   const all: typeof replies = {
     'POST /auth/login': [200, { access_token: `a.${btoa(JSON.stringify({ role: role || 'GRADUATE_CANDIDATE' }))}.b`, must_change_password: false }],
-    'POST /graduates/register': [201, { application_id: 'a1' }],
+    'POST /graduates/register': [201, { application_id: 'a1', email_sent: true }],
     'GET /graduates/me': [200, ME],
     ...replies,
   };
@@ -99,6 +99,11 @@ describe('graduate registration', () => {
     fillAbout();
     click('Next');
     await fillAccount();
+    expect(await screen.findByText(/We sent a link to dias@example.org/)).toBeInTheDocument();
+    expect(sent('POST', '/auth/login')).toEqual([]);
+    click('I confirmed it, sign in');
+    fill(/^Password/, 'secret123');
+    fireEvent.submit(screen.getByLabelText(/^Password/).closest('form')!);
     await heading(/Step 3 of 4: Documents/);
     expect(sent('POST', '/graduates/register')).toEqual([{
       first_name: 'Dias', last_name: 'Testov', patronymic: null, birth_date: VALID.birthDate, phone: '+77011234567', city: 'Taraz',

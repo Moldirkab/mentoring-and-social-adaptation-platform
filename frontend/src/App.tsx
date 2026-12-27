@@ -9,15 +9,19 @@ import { ApplicationsPage } from './pages/coordinator/ApplicationsPage';
 import { AccountsPage } from './pages/admin/AccountsPage';
 import { OrganisationsPage } from './pages/admin/OrganisationsPage';
 import { ChildrenPage } from './pages/ChildrenPage';
+import { ForgotPasswordPage } from './pages/ForgotPasswordPage';
 import { GraduatePage } from './pages/GraduatePage';
 import { HomePage } from './pages/HomePage';
 import { InvitationPage } from './pages/InvitationPage';
 import { LoginPage } from './pages/LoginPage';
 import { NotFoundPage } from './pages/NotFoundPage';
+import { ResetPasswordPage } from './pages/ResetPasswordPage';
 import { SetPasswordPage } from './pages/SetPasswordPage';
+import { VerifyEmailPage } from './pages/VerifyEmailPage';
 
 const TITLES: Record<string, MessageKey> = {
-  '/apply': 'apply.title', '/graduates': 'graduate.title', '/login': 'auth.title', '/set-password': 'auth.setPasswordTitle', '/invitation': 'invitation.title', '/home': 'home.title',
+  '/apply': 'apply.title', '/graduates': 'graduate.title', '/login': 'auth.title', '/set-password': 'auth.setPasswordTitle', '/invitation': 'invitation.title',
+  '/verify-email': 'verify.title', '/forgot-password': 'auth.forgot', '/reset-password': 'reset.title', '/home': 'home.title',
   '/admin/organisations': 'admin.organisations', '/admin/coordinators': 'admin.coordinators', '/admin/staff': 'admin.staff',
   '/children': 'children.title', '/applications': 'review.title',
 };
@@ -54,6 +58,9 @@ export function App() {
           <Route path="/apply" element={<RegistrationRoute roles={MENTOR_ROLES}><ApplyPage /></RegistrationRoute>} />
           <Route path="/graduates" element={<RegistrationRoute roles={GRADUATE_ROLES}><GraduatePage /></RegistrationRoute>} />
           <Route path="/invitation" element={<InvitationPage />} />
+          <Route path="/verify-email" element={<VerifyEmailPage />} />
+          <Route path="/forgot-password" element={<ForgotPasswordPage />} />
+          <Route path="/reset-password" element={<ResetPasswordPage />} />
           <Route path="/home" element={<Protected><HomePage /></Protected>} />
           <Route path="/admin/organisations" element={<Protected roles={['SYSTEM_ADMIN']}><OrganisationsPage /></Protected>} />
           <Route path="/admin/coordinators" element={<Protected roles={['SYSTEM_ADMIN']}><AccountsPage key="coordinators" kind="coordinators" /></Protected>} />

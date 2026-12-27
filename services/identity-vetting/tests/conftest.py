@@ -93,7 +93,7 @@ class FakeMailer:
 
     def token(self) -> str:
         """The token of the link in the last email."""
-        return re.search(r"http://localhost:3000/invitation#(\S+)", self.sent[-1][1]).group(1)
+        return re.search(r"http://localhost:3000/[a-z-]+#(\S+)", self.sent[-1][1]).group(1)
 
 
 @pytest.fixture
@@ -227,7 +227,15 @@ def set_status(applicant_id: str, status: ApplicationStatus) -> None:
         session.commit()
 
 
+def confirm_email(email: str) -> None:
+    """Confirm an address directly, for tests that are not about the link in the email."""
+    with SessionLocal() as session:
+        session.scalar(select(User).where(User.email == email)).email_verified = True
+        session.commit()
+
+
 def _register(client: TestClient, payload: dict) -> dict:
     response = client.post("/api/v1/mentors/register", json=payload)
     assert response.status_code == 201, response.text
+    confirm_email(payload["email"])
     return {"id": response.json()["user_id"], "headers": login(client, payload["email"])}

@@ -77,6 +77,7 @@ describe('sign-in', () => {
   it.each<[string, Reply, string]>([
     ['wrong password or suspended account', [401], 'Incorrect email or password.'],
     ['expired temporary password', [403], 'Your temporary password has expired. Ask the person who created your account for a new one.'],
+    ['email not confirmed', [403, { errors: [{ field: 'email', message: '' }] }], 'Your email is not confirmed yet. Open the link that we sent to it.'],
     ['service error', [500], 'The service is not available. Check your connection and try again.'],
   ])('explains: %s', async (_name, reply, message) => {
     start({ '/auth/login': reply });

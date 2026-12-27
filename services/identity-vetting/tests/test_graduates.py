@@ -11,7 +11,7 @@ from app.main import app
 from app.models import GraduateApplication, GraduateDocument, Role, User
 from app.routers.graduates import MAX_DOCUMENTS
 from app.storage import StorageUnavailableError, get_storage
-from tests.conftest import JPG_BYTES, PDF_BYTES, TEST_PASSWORD, login, years_ago
+from tests.conftest import confirm_email, JPG_BYTES, PDF_BYTES, TEST_PASSWORD, login, years_ago
 
 GRADUATES = "/api/v1/graduates"
 ME = f"{GRADUATES}/me"
@@ -36,7 +36,10 @@ def answers(**overrides) -> dict:
 
 def register(client, email: str = EMAIL, **overrides):
     account = {"email": email, "password": TEST_PASSWORD, "personal_data_consent": True}
-    return client.post(f"{GRADUATES}/register", json=answers(**account | overrides))
+    response = client.post(f"{GRADUATES}/register", json=answers(**account | overrides))
+    if response.status_code == 201:
+        confirm_email(response.json()["email"])
+    return response
 
 
 @pytest.fixture

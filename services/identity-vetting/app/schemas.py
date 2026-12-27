@@ -212,6 +212,9 @@ class MentorRegistrationResponse(BaseModel):
     email: str
     role: Role
     status: ApplicationStatus
+    email_sent: bool = Field(
+        description="The user can sign in only after opening the link from the email. If false, request another one"
+    )
 
 
 class LoginRequest(BaseModel):
@@ -330,7 +333,7 @@ class OrphanageStaffInvited(InvitationSent):
     staff: OrphanageStaffOut
 
 
-class InvitationToken(BaseModel):
+class LinkToken(BaseModel):
     model_config = ConfigDict(str_strip_whitespace=True, extra="forbid")
 
     token: str = Field(min_length=1, max_length=200, description="The part of the link after #")
@@ -345,13 +348,24 @@ class InvitationOut(BaseModel):
     expires_at: datetime
 
 
-class InvitationAccept(InvitationToken):
+class LinkPassword(LinkToken):
     password: str = Field(min_length=PASSWORD_MIN_LENGTH, max_length=PASSWORD_MAX_LENGTH)
 
     @field_validator("password")
     @classmethod
     def password_strength(cls, value: str) -> str:
         return check_password_strength(value)
+
+
+class EmailRequest(BaseModel):
+    model_config = ConfigDict(str_strip_whitespace=True, extra="forbid")
+
+    email: EmailStr
+
+    @field_validator("email")
+    @classmethod
+    def normalise_email(cls, value: str) -> str:
+        return value.lower()
 
 
 class MenteeCreate(BaseModel):

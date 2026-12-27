@@ -16,6 +16,8 @@ class Settings(BaseSettings):
     jwt_expire_minutes: int = 15
     temporary_password_hours: int = Field(default=72, ge=1)
     invitation_hours: int = Field(default=72, ge=1, le=72)  # FR-48: at most 72 hours
+    email_verification_hours: int = Field(default=24, ge=1)
+    password_reset_minutes: int = Field(default=60, ge=1, le=60)  # FR-14: at most 60 minutes
     max_upload_mb: int = 10
     cors_origins: str = ""  # comma-separated addresses of web clients; empty means none
 

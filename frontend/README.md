@@ -51,6 +51,11 @@ must first set their own on `/set-password`; administrators need at least 12 cha
 
 Graduates go to `/graduates`, before and after their approval.
 
+Mentors and graduates who register themselves must first confirm their email: the link in the email opens
+`/verify-email#<token>`. Until then the sign-in offers to send the email again. "Forgot your password?" opens
+`/forgot-password`, and the link in that email opens `/reset-password#<token>`. The pages need migration `0010` of the
+service. In development the emails are in Mailpit: <http://localhost:8025>.
+
 The role is read from the access token and only decides which page is shown. The service checks the role on every request.
 A suspended account gets the same message as a wrong password, because the service does not reveal which accounts exist.
 
@@ -62,7 +67,7 @@ A suspended account gets the same message as a wrong password, because the servi
 - `/admin/staff` — the same for staff of orphanages and boarding schools
 
 A new coordinator or staff member receives an email with a link to `/invitation#<token>`, chooses a password there and is signed in.
-The link works once within 72 hours; "New invitation" sends another one and also helps with a forgotten password.
+The link works once within 72 hours; "New invitation" sends another one.
 The page never shows the link to the administrator. If the email could not be sent, it says so. In development the
 emails are in Mailpit: <http://localhost:8025>. Editing and
 deactivating organisations, and editing accounts, need new backend endpoints and are not available yet.
@@ -93,8 +98,8 @@ service records every view. The page needs the `/mentees` endpoints of the servi
 
 ## Mentor registration
 
-The form has five steps. "Next" on step 3 creates the account with a draft application, because documents can be
-uploaded only after sign-in. The last step submits the draft for review. Applicants can sign in on the same page to
+The form has five steps. "Next" on step 3 creates the account with a draft application. The applicant then confirms the
+email and signs in, because documents can be uploaded only after sign-in. The last step submits the draft for review. Applicants can sign in on the same page to
 continue a draft or see the status. After a rejection the page shows the coordinator's comment, and the applicant can
 correct the application and submit it again. If the service is not running, the page shows an error.
 
@@ -108,7 +113,8 @@ only for the owner of the document.
 ## Graduate registration
 
 Graduates of orphanages and boarding schools aged 18-23 register themselves on `/graduates` in four steps: about you,
-account, documents, review. Step 2 creates the account with a draft application. At least one document is needed; each
+account, documents, review. Step 2 creates the account with a draft application; the graduate then
+confirms the email and signs in. At least one document is needed; each
 type can have several files, up to 10 in total. After a rejection the page shows the coordinator's comment, and the
 graduate can correct the application and submit it again. The page needs the `/graduates` endpoints of the service.
 

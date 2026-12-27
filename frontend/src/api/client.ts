@@ -5,7 +5,7 @@ import { ROLES, type Role } from './types';
 const API_URL = `${import.meta.env.VITE_API_URL || 'http://localhost:8000'}/api/v1`;
 
 export type ApiErrorCode =
-  | 'unavailable' | 'invalid_credentials' | 'temporary_password_expired' | 'session_expired' | 'forbidden' | 'not_found' | 'conflict'
+  | 'unavailable' | 'invalid_credentials' | 'temporary_password_expired' | 'email_not_verified' | 'session_expired' | 'forbidden' | 'not_found' | 'conflict'
   | 'validation' | 'file_too_large' | 'file_type' | 'storage_unavailable';
 
 export class ApiError extends Error {
@@ -109,7 +109,7 @@ export class ApiClient {
     } catch (error) {
       const code = errorCode(error);
       if (code === 'session_expired' || code === 'validation') throw new ApiError('invalid_credentials');
-      if (code === 'forbidden') throw new ApiError('temporary_password_expired');
+      if (code === 'forbidden') throw new ApiError((error as ApiError).fields.includes('email') ? 'email_not_verified' : 'temporary_password_expired');
       throw error;
     }
   }
@@ -121,6 +121,24 @@ export class ApiClient {
 
   async acceptInvitation(token: string, password: string) {
     await this.request<void>('/auth/invitation/accept', { json: { token, password }, anonymous: true });
+  }
+
+  /** Sends the link for confirming an email again. The answer is the same for every address. */
+  async requestVerification(email: string) {
+    await this.request<void>('/auth/verify-email/request', { json: { email: email.trim() }, anonymous: true });
+  }
+
+  async verifyEmail(token: string) {
+    await this.request<void>('/auth/verify-email', { json: { token }, anonymous: true });
+  }
+
+  /** Sends a link for choosing a new password. The answer is the same for every address. */
+  async requestPasswordReset(email: string) {
+    await this.request<void>('/auth/password-reset/request', { json: { email: email.trim() }, anonymous: true });
+  }
+
+  async resetPassword(token: string, password: string) {
+    await this.request<void>('/auth/password-reset', { json: { token, password }, anonymous: true });
   }
 
   async changePassword(current: string, next: string) {

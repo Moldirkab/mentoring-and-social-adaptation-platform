@@ -50,7 +50,7 @@ export class GraduateApi {
   constructor(private client: ApiClient) {}
 
   register(body: GraduateRegistration) {
-    return this.client.request<{ application_id: string }>('/graduates/register', { json: body, anonymous: true });
+    return this.client.request<{ application_id: string; email_sent: boolean }>('/graduates/register', { json: body, anonymous: true });
   }
 
   getMe() {

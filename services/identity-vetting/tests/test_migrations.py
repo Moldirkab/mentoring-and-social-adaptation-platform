@@ -134,3 +134,22 @@ def test_account_without_email_and_username_is_not_possible():
             ),
             {"id": USER_ID},
         )
+
+
+def test_existing_accounts_count_as_verified_after_migration_0010():
+    config = alembic_config()
+    command.downgrade(config, "0009")
+    try:
+        with engine.begin() as conn:
+            conn.execute(
+                text(
+                    "INSERT INTO users (id, email, password_hash, role, first_name, last_name, is_active, created_at) "
+                    "VALUES (:id, 'old@example.org', 'x', 'MENTOR_CANDIDATE', 'Old', 'Mentor', true, now())"
+                ),
+                {"id": USER_ID},
+            )
+    finally:
+        command.upgrade(config, "head")
+
+    with engine.connect() as conn:
+        assert conn.execute(text("SELECT email_verified FROM users")).all() == [(True,)]

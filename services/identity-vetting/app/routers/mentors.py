@@ -10,11 +10,14 @@ from sqlalchemy.orm import Session
 from app.db import get_db
 from app.dependencies import require_roles
 from app.document_links import Disposition, create_link
+from app.email_links import create_link as create_email_link, send_first_verification
 from app.errors import field_error
+from app.mail import Mailer, get_mailer
 from app.models import (
     ApplicationStatus,
     DocumentOwner,
     DocumentType,
+    LinkPurpose,
     MaritalStatus,
     MentorApplication,
     MentorDocument,
@@ -92,10 +95,12 @@ def _lock_own_editable(user: User, db: Session) -> MentorApplication:
         422: {"description": "Validation failed (one message per invalid field)"},
     },
 )
-def register_mentor(body: MentorRegistrationRequest, db: Session = Depends(get_db)) -> MentorRegistrationResponse:
+def register_mentor(
+    body: MentorRegistrationRequest, db: Session = Depends(get_db), mailer: Mailer = Depends(get_mailer)
+) -> MentorRegistrationResponse:
     """Create the account, the mentor profile and an application with status `DRAFT`.
 
-    The applicant then signs in, uploads the documents and submits the application.
+    The applicant opens the link from the email, signs in, uploads the documents and submits the application.
 
     The new account has the role `MENTOR_CANDIDATE`. It becomes `MENTOR` only after a
     coordinator approves the application.
@@ -111,6 +116,7 @@ def register_mentor(body: MentorRegistrationRequest, db: Session = Depends(get_d
     user = User(
         email=body.email,
         password_hash=hash_password(body.password),
+        email_verified=False,
         role=Role.MENTOR_CANDIDATE,
         organisation_id=None,
         first_name=body.first_name,
@@ -137,6 +143,7 @@ def register_mentor(body: MentorRegistrationRequest, db: Session = Depends(get_d
     )
     user.mentor_application = application
 
+    token = create_email_link(user, LinkPurpose.VERIFY_EMAIL)
     db.add(user)
     try:
         db.commit()
@@ -151,6 +158,7 @@ def register_mentor(body: MentorRegistrationRequest, db: Session = Depends(get_d
         email=user.email,
         role=user.role,
         status=application.status,
+        email_sent=send_first_verification(user, token, db, mailer),
     )
 
 
