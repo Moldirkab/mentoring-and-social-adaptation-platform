@@ -1,5 +1,6 @@
 {
   "app.name": "Путеводная звезда",
+  "app.tagline": "Платформа наставничества и социальной адаптации для воспитанников и выпускников детских домов",
   "app.testBadge": "Тестовая версия.",
   "app.testBanner": "Ваши данные и файлы отправляются на сервер. При тестировании используйте только вымышленные данные.",
 
@@ -23,9 +24,12 @@
 
   "common.yes": "Да",
   "common.no": "Нет",
+  "common.loading": "Загрузка…",
 
   "errors.invalidCredentials": "Неверный email или пароль.",
   "errors.notFound": "Запись не найдена. Возможно, её удалили.",
+  "errors.temporaryPasswordExpired": "Срок временного пароля истёк. Попросите новый у того, кто создал ваш аккаунт.",
+  "errors.unavailable": "Сервис недоступен. Проверьте соединение и попробуйте снова.",
 
   "validation.required": "Заполните это поле.",
   "validation.email": "Введите email в формате name@example.kz.",
@@ -49,6 +53,9 @@
   "validation.fileEmpty": "Файл пустой. Выберите другой файл.",
   "validation.confirm": "Подтвердите, что всё верно.",
   "validation.documentsRequired": "Чтобы продолжить, загрузите все обязательные документы.",
+  "validation.adminPassword": "От 12 до 128 символов, минимум одна латинская буква и одна цифра.",
+  "validation.samePassword": "Новый пароль должен отличаться от временного.",
+  "validation.wrongPassword": "Временный пароль указан неверно.",
 
   "fields.email": "Email",
   "fields.password": "Пароль",
@@ -77,6 +84,11 @@
   "fields.passwordHint": "От 8 символов, с латинской буквой и цифрой.",
   "fields.education": "Образование, профессия и навыки",
   "fields.educationOptional": "Образование, профессия и навыки (необязательно)",
+  "fields.login": "Email или имя пользователя",
+  "fields.temporaryPassword": "Временный пароль",
+  "fields.newPassword": "Новый пароль",
+  "fields.newPasswordRepeat": "Повторите новый пароль",
+  "fields.adminPasswordHint": "От 12 символов, с латинской буквой и цифрой.",
 
   "city.almaty": "Алматы",
   "city.astana": "Астана",
@@ -120,6 +132,22 @@
 
   "auth.signIn": "Войти",
   "auth.signOut": "Выйти",
+  "auth.title": "Вход",
+  "auth.showPassword": "Показать",
+  "auth.hidePassword": "Скрыть",
+  "auth.help": "Забыли пароль? Если аккаунт создали для вас, попросите у этого человека новый временный пароль.",
+  "auth.register": "Регистрация",
+  "auth.becomeMentor": "Стать наставником",
+  "auth.registerMentorTitle": "Я хочу стать наставником",
+  "auth.registerMentorText": "Заполните заявку и загрузите документы. Их проверит координатор.",
+  "auth.registerMentorLink": "Начать заявку",
+  "auth.graduate": "Я выпускник",
+  "auth.registerGraduateText": "Для выпускников детских домов и школ-интернатов от 18 лет, которые ищут наставника.",
+  "auth.registerGraduateLink": "Зарегистрироваться как выпускник",
+  "auth.registerOthers": "Аккаунты для детей, сотрудников учреждений и координаторов создают за них. Если вы получили временный пароль, выберите «Войти».",
+  "auth.setPasswordTitle": "Задайте свой пароль",
+  "auth.setPasswordSubtitle": "Вы вошли с временным паролем. Придумайте свой, чтобы продолжить.",
+  "auth.savePassword": "Сохранить пароль",
 
   "apply.title": "Заявка наставника",
   "apply.subtitle": "Заполните анкету, загрузите документы и отправьте заявку. Каждую заявку проверяет координатор.",
@@ -230,5 +258,21 @@
   "notFound.text": "Страница не найдена. Возможно, ссылка устарела.",
   "notFound.forbiddenTitle": "Раздел недоступен",
   "notFound.forbiddenText": "Этот раздел предназначен для другой роли.",
-  "notFound.home": "На главную"
+  "notFound.home": "На главную",
+
+  "graduate.title": "Регистрация выпускника",
+  "graduate.soon": "Онлайн-регистрация выпускников пока не открыта. Она появится на этой странице.",
+
+  "home.title": "Добро пожаловать!",
+  "home.text": "Вы вошли в систему. Страницы для вашей роли ещё не готовы, они появятся здесь.",
+
+  "role.MENTEE_MINOR": "Подопечный",
+  "role.MENTEE_GRADUATE": "Выпускник",
+  "role.GRADUATE_CANDIDATE": "Выпускник, заявка ещё не одобрена",
+  "role.MENTOR_CANDIDATE": "Кандидат в наставники",
+  "role.MENTOR": "Наставник",
+  "role.NGO_COORDINATOR": "Координатор",
+  "role.ORPHANAGE_STAFF": "Сотрудник детского дома или интерната",
+  "role.GUARDIANSHIP_OFFICER": "Специалист органа опеки",
+  "role.SYSTEM_ADMIN": "Администратор"
 }

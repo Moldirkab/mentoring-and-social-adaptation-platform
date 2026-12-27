@@ -1,5 +1,6 @@
 {
   "app.name": "Темірқазық",
+  "app.tagline": "Балалар үйінің тәрбиеленушілері мен түлектеріне арналған тәлімгерлік және әлеуметтік бейімделу платформасы",
   "app.testBadge": "Сынақ нұсқасы.",
   "app.testBanner": "Деректеріңіз бен файлдарыңыз серверге жіберіледі. Тестілеу кезінде тек ойдан шығарылған деректерді пайдаланыңыз.",
 
@@ -23,9 +24,12 @@
 
   "common.yes": "Иә",
   "common.no": "Жоқ",
+  "common.loading": "Жүктелуде…",
 
   "errors.invalidCredentials": "Email немесе құпиясөз қате.",
   "errors.notFound": "Жазба табылмады. Мүмкін, ол жойылған.",
+  "errors.temporaryPasswordExpired": "Уақытша құпиясөздің мерзімі өтті. Аккаунтыңызды ашқан адамнан жаңасын сұраңыз.",
+  "errors.unavailable": "Сервис қолжетімсіз. Байланысты тексеріп, қайталап көріңіз.",
 
   "validation.required": "Бұл өрісті толтырыңыз.",
   "validation.email": "Email-ді name@example.kz түрінде енгізіңіз.",
@@ -49,6 +53,9 @@
   "validation.fileEmpty": "Файл бос. Басқа файл таңдаңыз.",
   "validation.confirm": "Барлығы дұрыс екенін растаңыз.",
   "validation.documentsRequired": "Жалғастыру үшін барлық міндетті құжаттарды жүктеңіз.",
+  "validation.adminPassword": "12-ден 128-ге дейін таңба, кемінде бір латын әрпі және бір цифр болуы керек.",
+  "validation.samePassword": "Жаңа құпиясөз уақытша құпиясөзден өзгеше болуы керек.",
+  "validation.wrongPassword": "Уақытша құпиясөз қате.",
 
   "fields.email": "Email",
   "fields.password": "Құпиясөз",
@@ -77,6 +84,11 @@
   "fields.passwordHint": "Кемінде 8 таңба, латын әрпі мен сан болуы керек.",
   "fields.education": "Білімі, мамандығы және дағдылары",
   "fields.educationOptional": "Білімі, мамандығы және дағдылары (міндетті емес)",
+  "fields.login": "Email немесе пайдаланушы аты",
+  "fields.temporaryPassword": "Уақытша құпиясөз",
+  "fields.newPassword": "Жаңа құпиясөз",
+  "fields.newPasswordRepeat": "Жаңа құпиясөзді қайталаңыз",
+  "fields.adminPasswordHint": "Кемінде 12 таңба, латын әрпі және цифр болуы керек.",
 
   "city.almaty": "Алматы",
   "city.astana": "Астана",
@@ -120,6 +132,22 @@
 
   "auth.signIn": "Кіру",
   "auth.signOut": "Шығу",
+  "auth.title": "Кіру",
+  "auth.showPassword": "Көрсету",
+  "auth.hidePassword": "Жасыру",
+  "auth.help": "Құпиясөзді ұмыттыңыз ба? Аккаунтты сізге басқа адам ашқан болса, одан жаңа уақытша құпиясөз сұраңыз.",
+  "auth.register": "Тіркелу",
+  "auth.becomeMentor": "Тәлімгер болу",
+  "auth.registerMentorTitle": "Мен тәлімгер болғым келеді",
+  "auth.registerMentorText": "Өтінімді толтырып, құжаттарыңызды жүктеңіз. Оларды үйлестіруші тексереді.",
+  "auth.registerMentorLink": "Өтінімді бастау",
+  "auth.graduate": "Мен түлекпін",
+  "auth.registerGraduateText": "Тәлімгер іздеп жүрген, 18 жастан асқан балалар үйі мен мектеп-интернат түлектеріне арналған.",
+  "auth.registerGraduateLink": "Түлек ретінде тіркелу",
+  "auth.registerOthers": "Балаларға, мекеме қызметкерлеріне және үйлестірушілерге аккаунтты басқалар ашып береді. Уақытша құпиясөз алған болсаңыз, «Кіру» бөлімін таңдаңыз.",
+  "auth.setPasswordTitle": "Құпиясөзіңізді орнатыңыз",
+  "auth.setPasswordSubtitle": "Сіз уақытша құпиясөзбен кірдіңіз. Жалғастыру үшін өз құпиясөзіңізді ойлап табыңыз.",
+  "auth.savePassword": "Құпиясөзді сақтау",
 
   "apply.title": "Тәлімгер өтінімі",
   "apply.subtitle": "Сауалнаманы толтырып, құжаттарды жүктеп, өтінімді жіберіңіз. Әр өтінімді үйлестіруші тексереді.",
@@ -230,5 +258,21 @@
   "notFound.text": "Бет табылмады. Мүмкін, сілтеме ескірген.",
   "notFound.forbiddenTitle": "Бөлім қолжетімсіз",
   "notFound.forbiddenText": "Бұл бөлім басқа рөлге арналған.",
-  "notFound.home": "Басты бетке"
+  "notFound.home": "Басты бетке",
+
+  "graduate.title": "Түлекті тіркеу",
+  "graduate.soon": "Түлектерді онлайн тіркеу әлі ашылған жоқ. Ол осы бетте пайда болады.",
+
+  "home.title": "Қош келдіңіз!",
+  "home.text": "Сіз жүйеге кірдіңіз. Рөліңізге арналған беттер әлі дайын емес, олар осында пайда болады.",
+
+  "role.MENTEE_MINOR": "Тәлім алушы",
+  "role.MENTEE_GRADUATE": "Түлек",
+  "role.GRADUATE_CANDIDATE": "Түлек, өтінімі әлі мақұлданбаған",
+  "role.MENTOR_CANDIDATE": "Тәлімгерлікке үміткер",
+  "role.MENTOR": "Тәлімгер",
+  "role.NGO_COORDINATOR": "Үйлестіруші",
+  "role.ORPHANAGE_STAFF": "Балалар үйінің немесе интернаттың қызметкері",
+  "role.GUARDIANSHIP_OFFICER": "Қорғаншылық органының маманы",
+  "role.SYSTEM_ADMIN": "Әкімші"
 }

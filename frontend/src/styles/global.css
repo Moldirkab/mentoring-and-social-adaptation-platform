@@ -112,6 +112,8 @@ img, svg { max-width: 100%; }
   font: inherit; font-weight: 700; cursor: pointer;
 }
 .lang-button:hover { background: rgba(184, 180, 224, .2); }
+.topbar-link { text-decoration: none; }
+.topbar-tools .lang-button { white-space: nowrap; }
 .lang-menu {
   position: absolute; right: 0; top: calc(100% + 6px); min-width: 190px; padding: .35rem;
   background: var(--cream-100); color: var(--ink); border-radius: var(--radius); box-shadow: var(--shadow);
@@ -268,8 +270,26 @@ details.card > summary { cursor: pointer; font-weight: 700; }
 
 /* ---------- auth ---------- */
 .auth { display: grid; grid-template-columns: 1fr minmax(320px, 440px); gap: 2rem; align-items: center; min-height: 70vh; }
+.auth-hero { text-align: center; display: flex; flex-direction: column; align-items: center; gap: .5rem; }
+.auth-illustration { width: min(280px, 70vw); height: auto; }
+.auth-name { font-family: var(--font-display); font-weight: 700; font-size: clamp(2rem, 4vw, 2.8rem); line-height: 1.2; }
+.auth-tagline { color: var(--lavender-200); font-size: 1.1rem; max-width: 30rem; }
+.auth-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: .6rem; }
+.auth-option { margin-top: 1.5rem; }
+.auth-card { padding: 1.5rem; }
+.auth-card h1 { font-size: 1.8rem; color: var(--indigo-700); }
+.auth-note { border-top: 1px solid var(--cream-300); margin: 1.25rem 0 0; padding-top: 1rem; font-size: .92rem; }
+.password { position: relative; }
+.password .input { padding-right: 7rem; }
+.password-toggle {
+  position: absolute; right: .3rem; top: 50%; transform: translateY(-50%); min-height: 36px; padding: 0 .7rem;
+  border: 0; border-radius: var(--radius-sm); background: transparent; color: var(--indigo-600); font: inherit; font-size: .9rem; font-weight: 700; cursor: pointer;
+}
+.password-toggle:hover { background: var(--cream-200); }
+.password input::-ms-reveal { display: none; }
 
 /* ---------- tabs ---------- */
+.tabs { display: flex; gap: .25rem; flex-wrap: wrap; margin-bottom: 1rem; padding: .25rem; border-radius: 999px; background: var(--cream-200); width: fit-content; max-width: 100%; }
 .tab {
   min-height: 40px; padding: .35rem 1rem; border-radius: 999px; border: 0; background: transparent; color: inherit;
   font: inherit; font-weight: 700; cursor: pointer; display: inline-flex; gap: .4rem; align-items: center;
@@ -329,7 +349,10 @@ details.card > summary { cursor: pointer; font-weight: 700; }
   .split { grid-template-columns: 1fr; }
 }
 @media (max-width: 760px) {
-  .auth { grid-template-columns: 1fr; min-height: 0; }
+  .auth { grid-template-columns: 1fr; min-height: 0; gap: 1.25rem; }
+  .auth-hero { gap: .25rem; }
+  .auth-illustration { width: 130px; }
+  .auth-tagline { font-size: 1rem; }
   .grid-2 { grid-template-columns: 1fr; }
   .hero-illustration { width: 120px; height: 120px; }
   .brand-name { font-size: 1.1rem; }
@@ -353,7 +376,9 @@ details.card > summary { cursor: pointer; font-weight: 700; }
   .topbar-inner { padding: .45rem .75rem; flex-wrap: nowrap; }
   .brand { min-width: 0; }
   .brand-mark { flex: none; }
-  .brand-name { font-size: 1.05rem; overflow: hidden; text-overflow: ellipsis; }
+  .brand-name { font-size: 1.05rem; line-height: 1.1; white-space: normal; }
+  .topbar-tools { gap: .35rem; }
+  .topbar-tools .lang-button { padding: 0 .65rem; font-size: .9rem; }
   .test-banner { width: calc(100% - 1.5rem); margin-top: .6rem; padding: .45rem .75rem; font-size: .82rem; }
   .main { padding: .9rem .75rem 2rem; }
   .card { padding: 1rem; border-radius: var(--radius); }

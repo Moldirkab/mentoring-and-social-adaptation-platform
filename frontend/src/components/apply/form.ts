@@ -66,7 +66,7 @@ function checkBirthDate(value: string): MessageKey | undefined {
   return age > LIMITS.maxAge ? 'validation.birthDate' : undefined;
 }
 
-function checkPassword(value: string): MessageKey | undefined {
+export function checkPassword(value: string): MessageKey | undefined {
   const password = value.trim();
   if (!password) return 'validation.required';
   // The backend accepts only Latin letters as "a letter".

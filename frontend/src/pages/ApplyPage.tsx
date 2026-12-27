@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
-import { mentorErrorCode, mentorErrorKey, MentorApiError, useMentorApi } from '../api/mentorApi';
+import { ApiError, errorCode } from '../api/client';
+import { mentorErrorKey, useMentorApi } from '../api/mentorApi';
 import type { MentorMe } from '../api/mentorTypes';
 import { ApplicantSignIn } from '../components/apply/ApplicantSignIn';
 import { ApplicationView } from '../components/apply/ApplicationView';
@@ -26,7 +27,7 @@ const [ACCOUNT_STEP, MENTORING_STEP, DOCUMENTS_STEP, REVIEW_STEP] = [1, 2, 3, 4]
 export function ApplyPage() {
   const { t, formatNumber } = useI18n();
   const api = useMentorApi();
-  const [view, setView] = useState<'form' | 'signIn' | 'submitted'>('form');
+  const [view, setView] = useState<'loading' | 'form' | 'signIn' | 'submitted'>(() => (api.getState().session ? 'loading' : 'form'));
   const [step, setStep] = useState(0);
   const [form, setForm] = useState<MentorForm>(EMPTY_FORM);
   const [errors, setErrors] = useState<FormErrors>({});
@@ -45,9 +46,6 @@ export function ApplyPage() {
   const headingRef = useRef<HTMLHeadingElement>(null);
   /** Set when the session ended, so that unsaved answers survive signing in again. */
   const interrupted = useRef(false);
-
-  // Leaving the page ends the applicant's session.
-  useEffect(() => () => api.signOut(), [api]);
 
   const set = <K extends keyof MentorForm>(key: K, value: MentorForm[K]) => {
     setForm((f) => ({ ...f, [key]: value }));
@@ -102,12 +100,12 @@ export function ApplyPage() {
 
   /** The session ended, or the application was submitted elsewhere, for example in another tab. */
   const handleStale = async (error: unknown) => {
-    if (mentorErrorCode(error) !== 'session_expired') {
+    if (errorCode(error) !== 'session_expired') {
       try {
         openApplication(await api.getMe());
         return;
       } catch (e) {
-        if (mentorErrorCode(e) !== 'session_expired') {
+        if (errorCode(e) !== 'session_expired') {
           setFormError(mentorErrorKey(e));
           return;
         }
@@ -116,8 +114,19 @@ export function ApplyPage() {
     openSignIn('apply.sessionExpired');
   };
 
+  // An applicant who signed in on the general sign-in page continues without signing in again.
+  useEffect(() => {
+    if (view !== 'loading') return;
+    let left = false;
+    api.getMe().then(
+      (application) => { if (!left) openApplication(application); },
+      (error) => { if (!left) openSignIn(mentorErrorKey(error)); },
+    );
+    return () => { left = true; };
+  }, []); // only when the page opens
+
   const showServerError = async (error: unknown) => {
-    const code = mentorErrorCode(error);
+    const code = errorCode(error);
     if (me && (code === 'session_expired' || code === 'conflict')) {
       await handleStale(error);
       return;
@@ -126,7 +135,7 @@ export function ApplyPage() {
       showErrors({ email: 'apply.duplicate' }, ACCOUNT_STEP);
       return;
     }
-    const found = error instanceof MentorApiError ? fromBackendFields(error.fields) : {};
+    const found = error instanceof ApiError ? fromBackendFields(error.fields) : {};
     if (Object.keys(found).length) showErrors(found, firstStepWithError(found));
     setFormError(mentorErrorKey(error));
   };
@@ -175,7 +184,7 @@ export function ApplyPage() {
     try {
       openApplication(await api.submit(), true);
     } catch (error) {
-      if (mentorErrorCode(error) === 'validation') {
+      if (errorCode(error) === 'validation') {
         // The server knows better which documents are missing: show its list.
         try {
           setMe(await api.getMe());
@@ -255,6 +264,8 @@ export function ApplyPage() {
           </div>
         </header>
       )}
+
+      {view === 'loading' && <p role="status">{t('common.loading')}</p>}
 
       {view === 'signIn' && <ApplicantSignIn email={form.email} notice={notice} onSignedIn={(application) => openApplication(application)} onBack={startNew} />}
 

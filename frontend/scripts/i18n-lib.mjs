@@ -34,6 +34,7 @@ export function enumValues(name, file = 'types.ts') {
 export function dynamicKeys() {
   const keys = [];
   const add = (prefix, values) => values.forEach((v) => keys.push(`${prefix}.${v}`));
+  add('role', enumValues('ROLES'));
   add('city', enumValues('CITIES'));
   add('interest', enumValues('INTERESTS'));
   add('dayPart', enumValues('DAY_PARTS'));

@@ -12,8 +12,11 @@ function renderApp(path: string) {
 }
 
 describe('app shell', () => {
-  it('opens mentor registration from the start page', () => {
+  it('opens sign-in from the start page, with a link to mentor registration', async () => {
+    const user = userEvent.setup();
     renderApp('/');
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Путеводная звезда');
+    await user.click(screen.getByRole('link', { name: 'Стать наставником' }));
     expect(screen.getByLabelText(/^Фамилия/)).toBeInTheDocument();
   });
 

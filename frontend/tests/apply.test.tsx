@@ -2,7 +2,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { App } from '../src/App';
-import { MentorApi, MentorApiProvider, type UploadFn } from '../src/api/mentorApi';
+import type { UploadFn } from '../src/api/client';
+import { MentorApi, MentorApiProvider } from '../src/api/mentorApi';
 import type { MentorDocument, MentorMe } from '../src/api/mentorTypes';
 import {
   availabilityToText, EMPTY_FORM, fromMe, normalisePhone, textToAvailability, toAnswers, toRegistration, validateForm, type MentorForm,

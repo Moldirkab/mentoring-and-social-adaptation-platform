@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { mentorErrorCode, mentorErrorKey, useMentorApi } from '../../api/mentorApi';
+import { errorCode } from '../../api/client';
+import { mentorErrorKey, useMentorApi } from '../../api/mentorApi';
 import type { MentorMe, MentorStatus } from '../../api/mentorTypes';
 import { useI18n, type MessageKey } from '../../i18n/I18nProvider';
 import { useLabels } from '../../i18n/labels';
@@ -30,7 +31,7 @@ export function ApplicationView({ me, justSubmitted, onChange, onSignOut, onStal
       const fresh = await api.getMe();
       onChange(() => fresh);
     } catch (e) {
-      if (mentorErrorCode(e) === 'session_expired') onStale(e);
+      if (errorCode(e) === 'session_expired') onStale(e);
       else setError(mentorErrorKey(e));
     } finally {
       setBusy(false);

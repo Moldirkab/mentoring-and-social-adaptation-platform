@@ -1,4 +1,10 @@
-// Fixed vocabularies of the registration form. They are stored as ids; their labels live in the locale files.
+// Fixed vocabularies. They are stored as ids; their labels live in the locale files.
+
+/** Roles of the Identity & Vetting service. */
+export const ROLES = [
+  'MENTEE_MINOR', 'MENTEE_GRADUATE', 'GRADUATE_CANDIDATE', 'MENTOR_CANDIDATE', 'MENTOR', 'NGO_COORDINATOR', 'ORPHANAGE_STAFF', 'GUARDIANSHIP_OFFICER', 'SYSTEM_ADMIN',
+] as const;
+export type Role = (typeof ROLES)[number];
 
 export const CITIES = ['almaty', 'astana', 'shymkent', 'karaganda'] as const;
 export type City = (typeof CITIES)[number];

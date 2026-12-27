@@ -29,6 +29,37 @@ export function Star({ size = 18, className = '' }: { size?: number; className?:
   );
 }
 
+/** Small prince standing on a planet, scarf in the wind. Used on the sign-in page. */
+export function PrinceOnPlanet({ className = '' }: { className?: string }) {
+  return (
+    <svg className={className} viewBox="0 0 240 240" aria-hidden="true" focusable="false">
+      <defs>
+        <radialGradient id="pp-planet" cx="40%" cy="30%" r="80%">
+          <stop offset="0%" stopColor="#dcd9f3" />
+          <stop offset="55%" stopColor="#a9a6d6" />
+          <stop offset="100%" stopColor="#5f5c98" />
+        </radialGradient>
+      </defs>
+      <circle cx="120" cy="170" r="70" fill="url(#pp-planet)" />
+      <circle cx="96" cy="190" r="9" fill="#8f8cc4" opacity=".7" />
+      <circle cx="150" cy="205" r="12" fill="#8f8cc4" opacity=".55" />
+      {/* baobab sprout and volcano */}
+      <path d="M70 120c-4-10 2-18 0-26m0 10c-6-4-10-4-14-8m14 14c6-5 10-6 14-10" stroke="#3e4a7a" strokeWidth="2.5" fill="none" strokeLinecap="round" />
+      <path d="M160 116l8-12 8 12z" fill="#7b78b4" />
+      {/* prince */}
+      <g transform="translate(112 52)">
+        <path d="M6 70l-2 26h7l2-18 2 18h7l-2-26z" fill="#2f6b4f" />
+        <rect x="2" y="28" width="22" height="44" rx="6" fill="#4f9a6f" />
+        <path d="M14 34c18-6 34-2 54-14-14 14-30 22-50 24z" fill="#f2c94c" className="scarf" />
+        <circle cx="13" cy="18" r="11" fill="#f6dcc0" />
+        <path d="M2 14l3-10 4 6 3-9 4 8 4-7 2 9 5-4-2 10z" fill="#f2c94c" />
+        <circle cx="10" cy="19" r="1.3" fill="#1c2140" />
+        <circle cx="17" cy="19" r="1.3" fill="#1c2140" />
+      </g>
+    </svg>
+  );
+}
+
 /** Fox sitting under the stars, used on the onboarding / application page. */
 export function Fox({ className = '' }: { className?: string }) {
   return (
