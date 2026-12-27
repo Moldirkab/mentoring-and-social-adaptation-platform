@@ -18,6 +18,7 @@ async function open(replies: Record<string, Reply | (() => Reply)> = {}, path = 
     '/auth/login': login(signedInAs ?? 'NGO_COORDINATOR'),
     '/admin/organisations': [200, []],
     '/admin/coordinators': [200, []],
+    '/admin/orphanage-staff': [200, []],
     '/coordinator/mentor-applications': [200, []],
     '/coordinator/graduate-applications': [200, []],
     ...replies,

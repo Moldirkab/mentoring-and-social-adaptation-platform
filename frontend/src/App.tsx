@@ -6,7 +6,7 @@ import { GRADUATE_ROLES, HomeRedirect, MENTOR_ROLES, Protected, RegistrationRout
 import { ApplyPage } from './pages/ApplyPage';
 import { ApplicationPage } from './pages/coordinator/ApplicationPage';
 import { ApplicationsPage } from './pages/coordinator/ApplicationsPage';
-import { CoordinatorsPage } from './pages/admin/CoordinatorsPage';
+import { AccountsPage } from './pages/admin/AccountsPage';
 import { OrganisationsPage } from './pages/admin/OrganisationsPage';
 import { ChildrenPage } from './pages/ChildrenPage';
 import { GraduatePage } from './pages/GraduatePage';
@@ -18,7 +18,7 @@ import { SetPasswordPage } from './pages/SetPasswordPage';
 
 const TITLES: Record<string, MessageKey> = {
   '/apply': 'apply.title', '/graduates': 'graduate.title', '/login': 'auth.title', '/set-password': 'auth.setPasswordTitle', '/invitation': 'invitation.title', '/home': 'home.title',
-  '/admin/organisations': 'admin.organisations', '/admin/coordinators': 'admin.coordinators',
+  '/admin/organisations': 'admin.organisations', '/admin/coordinators': 'admin.coordinators', '/admin/staff': 'admin.staff',
   '/children': 'children.title', '/applications': 'review.title',
 };
 
@@ -56,7 +56,8 @@ export function App() {
           <Route path="/invitation" element={<InvitationPage />} />
           <Route path="/home" element={<Protected><HomePage /></Protected>} />
           <Route path="/admin/organisations" element={<Protected roles={['SYSTEM_ADMIN']}><OrganisationsPage /></Protected>} />
-          <Route path="/admin/coordinators" element={<Protected roles={['SYSTEM_ADMIN']}><CoordinatorsPage /></Protected>} />
+          <Route path="/admin/coordinators" element={<Protected roles={['SYSTEM_ADMIN']}><AccountsPage key="coordinators" kind="coordinators" /></Protected>} />
+          <Route path="/admin/staff" element={<Protected roles={['SYSTEM_ADMIN']}><AccountsPage key="staff" kind="staff" /></Protected>} />
           <Route path="/applications" element={<Protected roles={['NGO_COORDINATOR']}><ApplicationsPage /></Protected>} />
           <Route path="/applications/:kind/:id" element={<Protected roles={['NGO_COORDINATOR']}><ApplicationPage /></Protected>} />
           <Route path="/children" element={<Protected roles={['ORPHANAGE_STAFF']}><ChildrenPage /></Protected>} />

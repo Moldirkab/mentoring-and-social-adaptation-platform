@@ -1,7 +1,8 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ORGANISATION_TYPES, type Organisation, type OrganisationType } from '../../api/adminApi';
-import { CoordinatorDialog } from '../../components/admin/CoordinatorDialog';
+import { AccountDialog } from '../../components/admin/AccountDialog';
+import { ACCOUNT_TEXTS, accountKind } from '../../components/admin/accountTexts';
 import { DirectoryStatus } from '../../components/admin/DirectoryStatus';
 import { OrganisationDialog } from '../../components/admin/OrganisationDialog';
 import { matches, useCityName, useDirectory } from '../../components/admin/useDirectory';
@@ -11,17 +12,18 @@ import { useI18n } from '../../i18n/I18nProvider';
 export function OrganisationsPage() {
   const { t, formatNumber } = useI18n();
   const cityName = useCityName();
-  const { organisations, coordinators, status, retry, addOrganisation, saveCoordinator } = useDirectory();
+  const { organisations, accounts, status, retry, addOrganisation, saveAccount } = useDirectory();
   const [tab, setTab] = useState<OrganisationType | 'ALL'>('ALL');
   const [query, setQuery] = useState('');
   const [adding, setAdding] = useState(false);
   const [added, setAdded] = useState<Organisation | null>(null);
-  /** The NGO that gets a new coordinator. */
+  /** The organisation that gets a new coordinator or staff member. */
   const [target, setTarget] = useState<Organisation | null>(null);
 
   const ofType = (type: typeof tab) => organisations.filter((o) => type === 'ALL' || o.type === type);
   const shown = ofType(tab).filter((o) => matches(query, o.name, o.city, cityName(o.city)));
-  const activeIn = (o: Organisation) => coordinators.filter((c) => c.is_active && c.organisation.id === o.id).length;
+  const peopleIn = (o: Organisation) => accounts[accountKind(o.type)].filter((a) => a.organisation.id === o.id);
+  const activeIn = (o: Organisation) => peopleIn(o).filter((a) => a.is_active).length;
 
   return (
     <>
@@ -38,7 +40,7 @@ export function OrganisationsPage() {
           {added && (
             <div className="notice">
               <p role="status">{t('admin.organisationAdded', { name: added.name })}</p>
-              {added.type === 'NGO' && !coordinators.some((c) => c.organisation.id === added.id) && <Button small variant="secondary" onClick={() => setTarget(added)}>{t('admin.addFirstCoordinator')}</Button>}
+              {peopleIn(added).length === 0 && <Button small variant="secondary" onClick={() => setTarget(added)}>{t(ACCOUNT_TEXTS[accountKind(added.type)].addFirst)}</Button>}
             </div>
           )}
           <Tabs
@@ -56,7 +58,7 @@ export function OrganisationsPage() {
                     <th scope="col">{t('admin.name')}</th>
                     <th scope="col">{t('admin.type')}</th>
                     <th scope="col">{t('fields.city')}</th>
-                    <th scope="col">{t('admin.activeCoordinators')}</th>
+                    <th scope="col">{t('admin.activeStaff')}</th>
                     <th scope="col"><span className="visually-hidden">{t('admin.actions')}</span></th>
                   </tr>
                 </thead>
@@ -66,17 +68,15 @@ export function OrganisationsPage() {
                       <td><strong>{o.name}</strong></td>
                       <td data-label={t('admin.type')}><Badge tone={o.type === 'NGO' ? 'lavender' : 'neutral'}>{t(`organisationType.${o.type}`)}</Badge></td>
                       <td data-label={t('fields.city')}>{cityName(o.city)}</td>
-                      <td data-label={t('admin.activeCoordinators')}>
-                        {o.type !== 'NGO' ? <span className="muted">{t('admin.notNeeded')}</span>
-                          : activeIn(o) ? <Link to={`/admin/coordinators?ngo=${o.id}`} aria-label={`${activeIn(o)}: ${t('admin.coordinators')}, ${o.name}`}>{formatNumber(activeIn(o))}</Link>
-                            : <Badge tone="gold">{t('admin.none')}</Badge>}
+                      <td data-label={t('admin.activeStaff')}>
+                        {activeIn(o)
+                          ? <Link to={`/admin/${accountKind(o.type)}?organisation=${o.id}`} aria-label={`${activeIn(o)}: ${t(ACCOUNT_TEXTS[accountKind(o.type)].title)}, ${o.name}`}>{formatNumber(activeIn(o))}</Link>
+                          : <Badge tone="gold">{t('admin.none')}</Badge>}
                       </td>
                       <td>
-                        {o.type === 'NGO' && (
-                          <div className="table-actions">
-                            <Button small variant="ghost" aria-label={`${t('admin.addCoordinator')}: ${o.name}`} onClick={() => setTarget(o)}>{t('admin.addCoordinator')}</Button>
-                          </div>
-                        )}
+                        <div className="table-actions">
+                          <Button small variant="ghost" aria-label={`${t(ACCOUNT_TEXTS[accountKind(o.type)].add)}: ${o.name}`} onClick={() => setTarget(o)}>{t(ACCOUNT_TEXTS[accountKind(o.type)].add)}</Button>
+                        </div>
                       </td>
                     </tr>
                   ))}
@@ -99,7 +99,15 @@ export function OrganisationsPage() {
           }}
         />
       )}
-      {target && <CoordinatorDialog ngos={ofType('NGO')} organisationId={target.id} onCreated={saveCoordinator} onClose={() => setTarget(null)} />}
+      {target && (
+        <AccountDialog
+          kind={accountKind(target.type)}
+          organisations={organisations.filter((o) => accountKind(o.type) === accountKind(target.type))}
+          organisationId={target.id}
+          onCreated={(account) => saveAccount(accountKind(target.type), account)}
+          onClose={() => setTarget(null)}
+        />
+      )}
     </>
   );
 }
