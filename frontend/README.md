@@ -57,9 +57,12 @@ A suspended account gets the same message as a wrong password, because the servi
 ## Administrator pages
 
 - `/admin/organisations` — list, search and add NGOs, orphanages and boarding schools; add a coordinator to an NGO
-- `/admin/coordinators` — list, search and add coordinators; suspend, reactivate, or give a new temporary password
+- `/admin/coordinators` — list, search and add coordinators; suspend, reactivate, or send a new invitation
 
-A temporary password is shown only once, right after it is created, and is never saved in the browser. Editing and
+A new coordinator receives an email with a link to `/invitation#<token>`, chooses a password there and is signed in.
+The link works once within 72 hours; "New invitation" sends another one and also helps with a forgotten password.
+The page never shows the link to the administrator. If the email could not be sent, it says so. In development the
+emails are in Mailpit: <http://localhost:8025>. Pages for accounts of institution staff do not exist yet. Editing and
 deactivating organisations, and editing coordinators, need new backend endpoints and are not available yet.
 
 ## Applications

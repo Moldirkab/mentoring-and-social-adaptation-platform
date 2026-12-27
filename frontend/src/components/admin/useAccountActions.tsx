@@ -1,16 +1,18 @@
 import { useState } from 'react';
-import { adminErrorKey, fullName, type TemporaryPassword } from '../../api/adminApi';
+import { adminErrorKey, fullName, type InvitationSent, type TemporaryPassword } from '../../api/adminApi';
 import { useI18n, type MessageKey } from '../../i18n/I18nProvider';
 import { Badge, Button, ConfirmDialog } from '../ui';
+import { InvitationDialog } from './InvitationDialog';
 import { PasswordDialog } from './PasswordDialog';
 
 interface Account { id: string; first_name: string; last_name: string; patronymic: string | null; is_active: boolean; must_change_password: boolean }
 
-type Kind = 'suspend' | 'reactivate' | 'password';
+type Kind = 'suspend' | 'reactivate' | 'password' | 'invitation';
 const CONFIRM: Record<Kind, { title: MessageKey; text: MessageKey; button: MessageKey }> = {
   suspend: { title: 'admin.suspendTitle', text: 'admin.suspendText', button: 'admin.suspend' },
   reactivate: { title: 'admin.reactivateTitle', text: 'admin.reactivateText', button: 'admin.reactivate' },
   password: { title: 'admin.newPasswordTitle', text: 'admin.newPasswordText', button: 'admin.newPassword' },
+  invitation: { title: 'admin.invitationTitle', text: 'admin.invitationText', button: 'admin.newInvitation' },
 };
 
 export function AccountStatus({ account }: { account: Account }) {
@@ -20,10 +22,14 @@ export function AccountStatus({ account }: { account: Account }) {
   return <Badge tone="teal">{t('admin.statusActive')}</Badge>;
 }
 
-/** Suspend, reactivate and give a new password: buttons for a table row, and the dialogs they open. */
-export function useAccountActions<T extends Account>({ setActive, resetPassword, onSaved, login, loginLabel }: {
+/**
+ * Suspend, reactivate and give access again: buttons for a table row, and the dialogs they open.
+ * Pass `invite` for accounts that get a link by email, and `resetPassword` for the ones that get a temporary password.
+ */
+export function useAccountActions<T extends Account>({ setActive, resetPassword, invite, onSaved, login, loginLabel }: {
   setActive: (id: string, active: boolean) => Promise<T>;
-  resetPassword: (id: string) => Promise<TemporaryPassword>;
+  resetPassword?: (id: string) => Promise<TemporaryPassword>;
+  invite?: (id: string) => Promise<InvitationSent>;
   onSaved: (account: T) => void;
   login: (account: T) => string;
   loginLabel: MessageKey;
@@ -33,12 +39,15 @@ export function useAccountActions<T extends Account>({ setActive, resetPassword,
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<MessageKey | null>(null);
   const [password, setPassword] = useState<{ login: string; value: TemporaryPassword } | null>(null);
+  const [invitation, setInvitation] = useState<{ email: string; value: InvitationSent } | null>(null);
 
   const run = async (kind: Kind, account: T) => {
     setBusy(true);
     setError(null);
     try {
-      if (kind === 'password') {
+      if (kind === 'invitation' && invite) {
+        setInvitation({ email: login(account), value: await invite(account.id) });
+      } else if (kind === 'password' && resetPassword) {
         const value = await resetPassword(account.id);
         onSaved({ ...account, must_change_password: true });
         setPassword({ login: login(account), value });
@@ -70,7 +79,7 @@ export function useAccountActions<T extends Account>({ setActive, resetPassword,
   return {
     buttons: (account: T) => (
       <>
-        {account.is_active && button('password', account)}
+        {account.is_active && button(invite ? 'invitation' : 'password', account)}
         {button(account.is_active ? 'suspend' : 'reactivate', account)}
       </>
     ),
@@ -90,6 +99,7 @@ export function useAccountActions<T extends Account>({ setActive, resetPassword,
             {error && <p className="form-error" role="alert">{t(error)}</p>}
           </ConfirmDialog>
         )}
+        {invitation && <InvitationDialog email={invitation.email} invitation={invitation.value} onClose={() => setInvitation(null)} />}
         {password && <PasswordDialog title={t('admin.newPassword')} login={password.login} loginLabel={loginLabel} password={password.value} onClose={() => setPassword(null)} />}
       </>
     ),

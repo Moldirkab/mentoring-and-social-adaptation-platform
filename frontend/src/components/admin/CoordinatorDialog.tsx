@@ -1,15 +1,15 @@
 import { useId, useRef, useState, type FormEvent } from 'react';
-import { adminErrorKey, useAdminApi, type Coordinator, type Organisation, type TemporaryPassword } from '../../api/adminApi';
+import { adminErrorKey, useAdminApi, type Coordinator, type Organisation, type InvitationSent } from '../../api/adminApi';
 import { ApiError, errorCode } from '../../api/client';
 import { useI18n, type MessageKey } from '../../i18n/I18nProvider';
 import { checkEmail, checkName } from '../apply/form';
 import { Button, Modal, SelectField, TextField } from '../ui';
-import { PasswordDialog } from './PasswordDialog';
+import { InvitationDialog } from './InvitationDialog';
 
 type Fields = { organisation_id: string; last_name: string; first_name: string; patronymic: string; email: string };
 type Errors = Partial<Record<keyof Fields | 'form', MessageKey>>;
 
-/** Creates a coordinator, then shows the temporary password. */
+/** Creates a coordinator, then says whether the invitation was sent. */
 export function CoordinatorDialog({ ngos, organisationId = '', onCreated, onClose }: {
   ngos: Organisation[]; organisationId?: string; onCreated: (coordinator: Coordinator) => void; onClose: () => void;
 }) {
@@ -18,7 +18,7 @@ export function CoordinatorDialog({ ngos, organisationId = '', onCreated, onClos
   const [fields, setFields] = useState<Fields>({ organisation_id: organisationId, last_name: '', first_name: '', patronymic: '', email: '' });
   const [errors, setErrors] = useState<Errors>({});
   const [busy, setBusy] = useState(false);
-  const [created, setCreated] = useState<(TemporaryPassword & { coordinator: Coordinator }) | null>(null);
+  const [created, setCreated] = useState<(InvitationSent & { coordinator: Coordinator }) | null>(null);
   const formId = useId();
   const formRef = useRef<HTMLFormElement>(null);
 
@@ -59,7 +59,7 @@ export function CoordinatorDialog({ ngos, organisationId = '', onCreated, onClos
     }
   };
 
-  if (created) return <PasswordDialog title={t('admin.coordinatorCreated')} login={created.coordinator.email} password={created} onClose={onClose} />;
+  if (created) return <InvitationDialog email={created.coordinator.email} invitation={created} onClose={onClose} />;
 
   const text = (name: Exclude<keyof Fields, 'organisation_id'>, label: MessageKey, required = true) => (
     <TextField
@@ -76,12 +76,12 @@ export function CoordinatorDialog({ ngos, organisationId = '', onCreated, onClos
   return (
     <Modal
       open
-      onClose={() => !busy && onClose()} // closing now would lose the password
+      onClose={() => !busy && onClose()} // closing now would hide the result
       title={t('admin.addCoordinator')}
       footer={
         <>
           <Button variant="ghost" onClick={onClose} disabled={busy}>{t('actions.cancel')}</Button>
-          <Button type="submit" form={formId} busy={busy}>{t('admin.createAccount')}</Button>
+          <Button type="submit" form={formId} busy={busy}>{t('admin.invite')}</Button>
         </>
       }
     >

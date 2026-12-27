@@ -34,6 +34,14 @@ export interface AuthState {
   /** True after the service refused the token, so that the sign-in page can explain it. */
   expired: boolean;
 }
+export interface Invitation {
+  email: string;
+  first_name: string;
+  last_name: string;
+  role: Role;
+  organisation_name: string;
+  expires_at: string;
+}
 const SIGNED_OUT: AuthState = { session: null, expired: false };
 
 function roleFromToken(token: string): Role | null {
@@ -104,6 +112,15 @@ export class ApiClient {
       if (code === 'forbidden') throw new ApiError('temporary_password_expired');
       throw error;
     }
+  }
+
+  /** The token goes in the body, not in the address, so that it does not appear in logs. */
+  readInvitation(token: string) {
+    return this.request<Invitation>('/auth/invitation', { json: { token }, anonymous: true });
+  }
+
+  async acceptInvitation(token: string, password: string) {
+    await this.request<void>('/auth/invitation/accept', { json: { token, password }, anonymous: true });
   }
 
   async changePassword(current: string, next: string) {

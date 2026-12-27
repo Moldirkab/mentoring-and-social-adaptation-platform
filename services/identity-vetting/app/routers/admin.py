@@ -1,30 +1,33 @@
 """Administrator-only endpoints: organisations, coordinator and orphanage staff accounts (FR-19)."""
 
+import secrets
 import uuid
 from collections.abc import Collection
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, joinedload
 
-from app.accounts import set_temporary_password
 from app.db import get_db
 from app.dependencies import require_roles
 from app.errors import field_error
+from app.invitations import create_invitation, send_invitation
+from app.mail import Mailer, get_mailer
 from app.models import CHILD_INSTITUTIONS, Organisation, OrganisationType, Role, User
 from app.schemas import (
     AccountStatusUpdate,
     CoordinatorCreate,
+    CoordinatorInvited,
     CoordinatorOut,
-    CoordinatorWithPassword,
+    InvitationSent,
     OrganisationCreate,
     OrganisationOut,
     OrphanageStaffCreate,
+    OrphanageStaffInvited,
     OrphanageStaffOut,
-    OrphanageStaffWithPassword,
-    TemporaryPassword,
 )
+from app.security import hash_password
 
 router = APIRouter(
     prefix="/api/v1/admin",
@@ -36,7 +39,8 @@ router = APIRouter(
 
 def _create_account(
     body: CoordinatorCreate, role: Role, organisation_types: Collection[OrganisationType], db: Session
-) -> tuple[User, TemporaryPassword]:
+) -> tuple[User, str]:
+    """Add an account without a usable password. Returns it with the token of the invitation."""
     conflict = HTTPException(status_code=status.HTTP_409_CONFLICT, detail="This email is already registered")
     organisation = db.get(Organisation, body.organisation_id)
     if organisation is None:
@@ -49,6 +53,8 @@ def _create_account(
 
     user = User(
         email=body.email,
+        password_hash=hash_password(secrets.token_urlsafe(32)),  # nobody knows it
+        must_change_password=True,
         role=role,
         organisation=organisation,
         first_name=body.first_name,
@@ -56,14 +62,14 @@ def _create_account(
         patronymic=body.patronymic,
         city=organisation.city,
     )
-    temporary = set_temporary_password(user)
     db.add(user)
+    token = create_invitation(user, db)
     try:
         db.commit()
     except IntegrityError:  # the same email was registered at the same moment
         db.rollback()
         raise conflict
-    return user, temporary
+    return user, token
 
 
 def _list_accounts(role: Role, organisation_id: uuid.UUID | None, db: Session) -> list[User]:
@@ -84,6 +90,14 @@ def _get_account(user_id: uuid.UUID, role: Role, db: Session) -> User:
     if user is None or user.role != role:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Account not found")
     return user
+
+
+def _invite_again(user: User, db: Session, mailer: Mailer) -> InvitationSent:
+    if not user.is_active:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Reactivate the account first")
+    token = create_invitation(user, db)
+    db.commit()
+    return send_invitation(user, token, mailer)
 
 
 # --- Organisations ----------------------------------------------------------------------
@@ -127,18 +141,18 @@ def list_organisations(
 
 @router.post(
     "/coordinators",
-    response_model=CoordinatorWithPassword,
+    response_model=CoordinatorInvited,
     status_code=status.HTTP_201_CREATED,
-    summary="Create a coordinator with a temporary password",
+    summary="Create a coordinator and send an invitation",
     responses={409: {"description": "The email is already registered"}},
 )
 def create_coordinator(
-    body: CoordinatorCreate, response: Response, db: Session = Depends(get_db)
-) -> CoordinatorWithPassword:
-    """The temporary password is shown only in this response. It must be changed after signing in."""
-    user, temporary = _create_account(body, Role.NGO_COORDINATOR, {OrganisationType.NGO}, db)
-    response.headers["Cache-Control"] = "no-store"
-    return CoordinatorWithPassword(coordinator=CoordinatorOut.model_validate(user), **temporary.model_dump())
+    body: CoordinatorCreate, db: Session = Depends(get_db), mailer: Mailer = Depends(get_mailer)
+) -> CoordinatorInvited:
+    """The user chooses a password through the link in the email. The account is created even if the email fails."""
+    user, token = _create_account(body, Role.NGO_COORDINATOR, {OrganisationType.NGO}, db)
+    invitation = send_invitation(user, token, mailer)
+    return CoordinatorInvited(coordinator=CoordinatorOut.model_validate(user), **invitation.model_dump())
 
 
 @router.get("/coordinators", response_model=list[CoordinatorOut], summary="List coordinators")
@@ -165,19 +179,16 @@ def update_coordinator_status(
 
 
 @router.post(
-    "/coordinators/{coordinator_id}/temporary-password",
-    response_model=TemporaryPassword,
-    summary="Give a coordinator a new temporary password",
-    responses={404: {"description": "Account not found"}},
+    "/coordinators/{coordinator_id}/invitation",
+    response_model=InvitationSent,
+    summary="Send a coordinator a new invitation",
+    responses={404: {"description": "Account not found"}, 409: {"description": "The account is suspended"}},
 )
-def reset_coordinator_password(
-    coordinator_id: uuid.UUID, response: Response, db: Session = Depends(get_db)
-) -> TemporaryPassword:
-    """The old password stops working. The new one is shown only in this response."""
-    temporary = set_temporary_password(_get_account(coordinator_id, Role.NGO_COORDINATOR, db))
-    db.commit()
-    response.headers["Cache-Control"] = "no-store"
-    return temporary
+def invite_coordinator_again(
+    coordinator_id: uuid.UUID, db: Session = Depends(get_db), mailer: Mailer = Depends(get_mailer)
+) -> InvitationSent:
+    """The earlier link stops working. An existing password works until the new link is used."""
+    return _invite_again(_get_account(coordinator_id, Role.NGO_COORDINATOR, db), db, mailer)
 
 
 # --- Orphanage and boarding school staff -----------------------------------------------
@@ -185,18 +196,18 @@ def reset_coordinator_password(
 
 @router.post(
     "/orphanage-staff",
-    response_model=OrphanageStaffWithPassword,
+    response_model=OrphanageStaffInvited,
     status_code=status.HTTP_201_CREATED,
-    summary="Create an orphanage staff member with a temporary password",
+    summary="Create an orphanage staff member and send an invitation",
     responses={409: {"description": "The email is already registered"}},
 )
 def create_orphanage_staff(
-    body: OrphanageStaffCreate, response: Response, db: Session = Depends(get_db)
-) -> OrphanageStaffWithPassword:
-    """The temporary password is shown only in this response. It must be changed after signing in."""
-    user, temporary = _create_account(body, Role.ORPHANAGE_STAFF, CHILD_INSTITUTIONS, db)
-    response.headers["Cache-Control"] = "no-store"
-    return OrphanageStaffWithPassword(staff=OrphanageStaffOut.model_validate(user), **temporary.model_dump())
+    body: OrphanageStaffCreate, db: Session = Depends(get_db), mailer: Mailer = Depends(get_mailer)
+) -> OrphanageStaffInvited:
+    """The user chooses a password through the link in the email. The account is created even if the email fails."""
+    user, token = _create_account(body, Role.ORPHANAGE_STAFF, CHILD_INSTITUTIONS, db)
+    invitation = send_invitation(user, token, mailer)
+    return OrphanageStaffInvited(staff=OrphanageStaffOut.model_validate(user), **invitation.model_dump())
 
 
 @router.get("/orphanage-staff", response_model=list[OrphanageStaffOut], summary="List orphanage staff")
@@ -223,16 +234,13 @@ def update_orphanage_staff_status(
 
 
 @router.post(
-    "/orphanage-staff/{staff_id}/temporary-password",
-    response_model=TemporaryPassword,
-    summary="Give an orphanage staff member a new temporary password",
-    responses={404: {"description": "Account not found"}},
+    "/orphanage-staff/{staff_id}/invitation",
+    response_model=InvitationSent,
+    summary="Send an orphanage staff member a new invitation",
+    responses={404: {"description": "Account not found"}, 409: {"description": "The account is suspended"}},
 )
-def reset_orphanage_staff_password(
-    staff_id: uuid.UUID, response: Response, db: Session = Depends(get_db)
-) -> TemporaryPassword:
-    """The old password stops working. The new one is shown only in this response."""
-    temporary = set_temporary_password(_get_account(staff_id, Role.ORPHANAGE_STAFF, db))
-    db.commit()
-    response.headers["Cache-Control"] = "no-store"
-    return temporary
+def invite_orphanage_staff_again(
+    staff_id: uuid.UUID, db: Session = Depends(get_db), mailer: Mailer = Depends(get_mailer)
+) -> InvitationSent:
+    """The earlier link stops working. An existing password works until the new link is used."""
+    return _invite_again(_get_account(staff_id, Role.ORPHANAGE_STAFF, db), db, mailer)

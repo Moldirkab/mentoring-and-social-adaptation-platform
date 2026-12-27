@@ -156,7 +156,7 @@ class User(Base):
     phone: Mapped[str | None] = mapped_column(String(20))
     city: Mapped[str | None] = mapped_column(String(100))
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
-    # Set for accounts created by an administrator, until the user chooses their own password.
+    # Set for accounts created by someone else, until the user chooses their own password.
     must_change_password: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
     temporary_password_expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
@@ -172,6 +172,21 @@ class User(Base):
     graduate_application: Mapped["GraduateApplication | None"] = relationship(
         back_populates="graduate", foreign_keys="GraduateApplication.graduate_id"
     )
+    invitation: Mapped["Invitation | None"] = relationship(back_populates="user")
+
+
+class Invitation(Base):
+    """A link from an email for choosing a password. The row is deleted when the link is used."""
+
+    __tablename__ = "invitations"
+
+    user_id: Mapped[uuid.UUID] = mapped_column(
+        Uuid, ForeignKey("users.id", ondelete="CASCADE"), primary_key=True
+    )
+    token_hash: Mapped[str] = mapped_column(String(64), unique=True)
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+    user: Mapped[User] = relationship(back_populates="invitation")
 
 
 class MentorProfile(Base):

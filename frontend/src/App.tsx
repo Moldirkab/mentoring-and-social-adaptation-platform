@@ -11,12 +11,13 @@ import { OrganisationsPage } from './pages/admin/OrganisationsPage';
 import { ChildrenPage } from './pages/ChildrenPage';
 import { GraduatePage } from './pages/GraduatePage';
 import { HomePage } from './pages/HomePage';
+import { InvitationPage } from './pages/InvitationPage';
 import { LoginPage } from './pages/LoginPage';
 import { NotFoundPage } from './pages/NotFoundPage';
 import { SetPasswordPage } from './pages/SetPasswordPage';
 
 const TITLES: Record<string, MessageKey> = {
-  '/apply': 'apply.title', '/graduates': 'graduate.title', '/login': 'auth.title', '/set-password': 'auth.setPasswordTitle', '/home': 'home.title',
+  '/apply': 'apply.title', '/graduates': 'graduate.title', '/login': 'auth.title', '/set-password': 'auth.setPasswordTitle', '/invitation': 'invitation.title', '/home': 'home.title',
   '/admin/organisations': 'admin.organisations', '/admin/coordinators': 'admin.coordinators',
   '/children': 'children.title', '/applications': 'review.title',
 };
@@ -52,6 +53,7 @@ export function App() {
           <Route path="/set-password" element={<SetPasswordPage />} />
           <Route path="/apply" element={<RegistrationRoute roles={MENTOR_ROLES}><ApplyPage /></RegistrationRoute>} />
           <Route path="/graduates" element={<RegistrationRoute roles={GRADUATE_ROLES}><GraduatePage /></RegistrationRoute>} />
+          <Route path="/invitation" element={<InvitationPage />} />
           <Route path="/home" element={<Protected><HomePage /></Protected>} />
           <Route path="/admin/organisations" element={<Protected roles={['SYSTEM_ADMIN']}><OrganisationsPage /></Protected>} />
           <Route path="/admin/coordinators" element={<Protected roles={['SYSTEM_ADMIN']}><CoordinatorsPage /></Protected>} />

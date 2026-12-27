@@ -15,7 +15,8 @@ const person = (id: string, first: string, change: Partial<Coordinator> = {}): C
 });
 const AIGERIM = person('c1', 'Aigerim');
 const NURLAN = person('c2', 'Nurlan', { must_change_password: true });
-const PASSWORD = { temporary_password: 'FakeTemp2345', expires_at: '2026-12-30T13:00:00Z' };
+const SENT = { email_sent: true, expires_at: '2026-12-30T13:00:00Z' };
+const NOT_SENT = { ...SENT, email_sent: false };
 
 type Reply = [status: number, body?: unknown];
 async function open(path: string, replies: Record<string, Reply | (() => Reply)> = {}, role = 'SYSTEM_ADMIN') {
@@ -69,7 +70,7 @@ describe('organisations', () => {
     const added: Organisation = { ...NGO, id: 'o9', name: 'New NGO', city: 'Taraz' };
     const sent = await open('/admin/organisations', {
       'POST /admin/organisations': [201, added],
-      'POST /admin/coordinators': [201, { ...PASSWORD, coordinator: person('c9', 'Dana', { organisation: added, must_change_password: true }) }],
+      'POST /admin/coordinators': [201, { ...SENT, coordinator: person('c9', 'Dana', { organisation: added, must_change_password: true }) }],
     });
     await screen.findByText(NGO.name);
     click('Add organisation');
@@ -88,9 +89,9 @@ describe('organisations', () => {
     fill(/^Last name/, 'Demo');
     fill(/^First name/, 'Dana');
     fill(/^Email/, 'dana@example.org');
-    click('Create account');
-    expect(await screen.findByLabelText('Temporary password')).toHaveValue('FakeTemp2345');
-    click('I have saved it');
+    click('Create and invite');
+    await screen.findByRole('dialog', { name: 'Invitation sent' });
+    fireEvent.keyDown(document, { key: 'Escape' });
     expect(row('New NGO').getByRole('link')).toHaveTextContent('1');
     expect(screen.queryByRole('button', { name: 'Add the first coordinator' })).not.toBeInTheDocument();
   });
@@ -121,30 +122,27 @@ describe('coordinators', () => {
     expect(names()).toEqual(['Demo Nurlan']);
   });
 
-  it('creates an account and shows the password until it is confirmed', async () => {
+  it('creates an account and says that the invitation was sent', async () => {
     const dana = person('c9', 'Dana', { must_change_password: true });
-    const sent = await open('/admin/coordinators', { 'POST /admin/coordinators': [201, { ...PASSWORD, coordinator: dana }] });
+    const sent = await open('/admin/coordinators', { 'POST /admin/coordinators': [201, { ...SENT, coordinator: dana }] });
     await screen.findByText('Demo Aigerim');
     click('Add coordinator');
     expect(screen.queryByRole('option', { name: ORPHANAGE.name })).not.toBeInTheDocument();
     fill(/^Email/, 'not-an-email');
-    click('Create account');
+    click('Create and invite');
     expect(inDialog().getAllByRole('alert')).toHaveLength(4);
     fill(/^NGO/, 'o1');
     fill(/^Last name/, 'Demo');
     fill(/^First name/, 'Dana');
     fill(/^Email/, ' dana@example.org ');
-    click('Create account');
-    await screen.findByLabelText('Temporary password');
+    click('Create and invite');
+    await screen.findByRole('dialog', { name: 'Invitation sent' });
+    expect(inDialog().getByText(/sent to dana@example\.org/)).toBeInTheDocument();
     expect(sent('POST', '/admin/coordinators')).toEqual([{ organisation_id: 'o1', last_name: 'Demo', first_name: 'Dana', patronymic: null, email: 'dana@example.org' }]);
 
-    fireEvent.keyDown(document, { key: 'Escape' });
-    fireEvent.mouseDown(document.querySelector('.modal-backdrop')!);
-    expect(screen.getByLabelText('Temporary password')).toBeInTheDocument();
-    expect(JSON.stringify({ ...localStorage, ...sessionStorage })).not.toContain('FakeTemp2345');
-    click('I have saved it');
+    fireEvent.click(inDialog().getAllByRole('button', { name: 'Close' })[0]);
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
-    expect(screen.getByText('Demo Dana')).toBeInTheDocument();
+    expect(row('Demo Dana').getByText('Must set password')).toBeInTheDocument();
   });
 
   it('explains that the email is already used', async () => {
@@ -154,7 +152,7 @@ describe('coordinators', () => {
     fill(/^Last name/, 'Demo');
     fill(/^First name/, 'Aigerim');
     fill(/^Email/, AIGERIM.email);
-    click('Create account');
+    click('Create and invite');
     expect(await screen.findByText('This email is already registered.')).toBeInTheDocument();
   });
 
@@ -172,18 +170,23 @@ describe('coordinators', () => {
     expect(sent('PATCH', '/admin/coordinators/c1')).toEqual([{ is_active: false }, { is_active: true }]);
   });
 
-  it('gives a new temporary password, and keeps the question open when it fails', async () => {
-    let fail = true;
-    await open('/admin/coordinators', { 'POST /admin/coordinators/c1/temporary-password': () => (fail ? [500] : [200, PASSWORD]) });
+  it('sends a new invitation, and keeps the question open when it fails', async () => {
+    const replies: Reply[] = [[500], [200, NOT_SENT], [200, SENT]];
+    const sent = await open('/admin/coordinators', { 'POST /admin/coordinators/c1/invitation': () => replies.shift()! });
     await screen.findByText('Demo Aigerim');
-    click('New password: Demo Aigerim');
-    fireEvent.click(inDialog().getByRole('button', { name: 'New password' }));
+    click('New invitation: Demo Aigerim');
+    expect(sent('POST', '/admin/coordinators/c1/invitation')).toEqual([]);
+    fireEvent.click(inDialog().getByRole('button', { name: 'New invitation' }));
     expect(await screen.findByRole('alert')).toHaveTextContent('The service is not available');
-    fail = false;
-    fireEvent.click(inDialog().getByRole('button', { name: 'New password' }));
-    expect(await screen.findByLabelText('Temporary password')).toHaveValue('FakeTemp2345');
-    click('I have saved it');
-    expect(row('Demo Aigerim').getByText('Must set password')).toBeInTheDocument();
+    fireEvent.click(inDialog().getByRole('button', { name: 'New invitation' }));
+    expect(await screen.findByRole('dialog', { name: 'The email was not sent' })).toHaveTextContent('The account exists');
+    fireEvent.keyDown(document, { key: 'Escape' });
+
+    click('New invitation: Demo Aigerim');
+    fireEvent.click(inDialog().getByRole('button', { name: 'New invitation' }));
+    expect(await screen.findByRole('dialog', { name: 'Invitation sent' })).toHaveTextContent('aigerim@example.org');
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(row('Demo Aigerim').getByText('Active')).toBeInTheDocument(); // the current password still works
   });
 
   it('asks for an NGO first when there is none', async () => {
