@@ -62,14 +62,7 @@ export function SetPasswordPage() {
   };
 
   return (
-    <AuthLayout
-      hero={
-        <>
-          <p className="auth-name">{t('app.name')}</p>
-          <p className="auth-tagline">{t('app.tagline')}</p>
-        </>
-      }
-    >
+    <AuthLayout>
       <h1 tabIndex={-1} id="page-title">{t('auth.setPasswordTitle')}</h1>
       <p className="muted">{t('auth.setPasswordSubtitle')}</p>
       <form ref={formRef} className="form" onSubmit={submit} noValidate>

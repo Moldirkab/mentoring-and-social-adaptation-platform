@@ -1,6 +1,8 @@
 import { useState, type FormEvent } from 'react';
+import { Link } from 'react-router-dom';
 import { useMentorApi } from '../../api/mentorApi';
 import { useI18n, type MessageKey } from '../../i18n/I18nProvider';
+import { ResendVerification } from '../CheckEmail';
 import { Button, TextField } from '../ui';
 
 /** Sign-in of a registered applicant, to upload documents and see the status. */
@@ -44,8 +46,10 @@ export function ApplicantSignIn<T>({ email: initialEmail, notice, load, errorKey
       <p className="muted">{t('apply.signInText')}</p>
       {notice && <p className="warning" role="status">{t(notice)}</p>}
       {errors.form && <p className="form-error" role="alert">{t(errors.form)}</p>}
+      {errors.form === 'errors.emailNotVerified' && <ResendVerification key={email} email={email} />}
       <TextField label={t('fields.email')} type="email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} error={errors.email && t(errors.email)} required />
       <TextField label={t('fields.password')} type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} error={errors.password && t(errors.password)} required />
+      <p><Link to="/forgot-password">{t('auth.forgot')}</Link></p>
       <div className="form-actions">
         <Button variant="ghost" onClick={onBack}>{t('apply.toForm')}</Button>
         <Button type="submit" busy={busy}>{t('auth.signIn')}</Button>

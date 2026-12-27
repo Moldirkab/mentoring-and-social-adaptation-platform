@@ -9,6 +9,7 @@ import { AccountStep, MentoringStep, PersonalStep, ReviewStep } from '../compone
 import {
   EMPTY_FORM, firstStepWithError, fromBackendFields, fromMe, toAnswers, toRegistration, validateStep, type FormErrors, type MentorForm,
 } from '../components/apply/form';
+import { CheckEmail } from '../components/CheckEmail';
 import { Fox } from '../components/Illustrations';
 import { Button, ConfirmDialog } from '../components/ui';
 import { useI18n, type MessageKey } from '../i18n/I18nProvider';
@@ -21,13 +22,13 @@ const [ACCOUNT_STEP, MENTORING_STEP, DOCUMENTS_STEP, REVIEW_STEP] = [1, 2, 3, 4]
 
 /**
  * Public mentor registration (FR-03) connected to the Identity & Vetting service.
- * "Next" on step 3 creates the account with a DRAFT application, because documents can be
- * uploaded only by a signed-in applicant. The last step submits the draft for review.
+ * "Next" on step 3 creates the account with a DRAFT application. The applicant confirms the email and
+ * signs in, because documents can be uploaded only by a signed-in user. The last step submits the draft.
  */
 export function ApplyPage() {
   const { t, formatNumber } = useI18n();
   const api = useMentorApi();
-  const [view, setView] = useState<'loading' | 'form' | 'signIn' | 'submitted'>(() => (api.getState().session ? 'loading' : 'form'));
+  const [view, setView] = useState<'loading' | 'form' | 'checkEmail' | 'signIn' | 'submitted'>(() => (api.getState().session ? 'loading' : 'form'));
   const [step, setStep] = useState(0);
   const [form, setForm] = useState<MentorForm>(EMPTY_FORM);
   const [errors, setErrors] = useState<FormErrors>({});
@@ -37,6 +38,7 @@ export function ApplyPage() {
   const [me, setMe] = useState<MentorMe | null>(null);
   const [confirmed, setConfirmed] = useState(false);
   const [confirmError, setConfirmError] = useState(false);
+  const [emailSent, setEmailSent] = useState(true);
   const [justSubmitted, setJustSubmitted] = useState(false);
   const [notice, setNotice] = useState<MessageKey | null>(null);
   const [editing, setEditing] = useState(false); // opened from the review, returns to it
@@ -148,19 +150,13 @@ export function ApplyPage() {
     setBusy(true);
     setFormError(null);
     try {
-      await api.register(toRegistration(form));
+      setEmailSent((await api.register(toRegistration(form))).email_sent);
+      // The other answers stay, in case the address was wrong and the form is sent again.
+      setForm({ ...form, email: form.email.trim(), password: '', passwordRepeat: '' });
+      setView('checkEmail');
+      focusHeading('check-email');
     } catch (error) {
       await showServerError(error);
-      setBusy(false);
-      return;
-    }
-    // The draft is saved. A failed sign-in must not look like a failed registration.
-    try {
-      await api.signIn(form.email, form.password);
-      openApplication(await api.getMe());
-    } catch {
-      setForm({ ...EMPTY_FORM, email: form.email.trim() }); // the password is not kept
-      openSignIn('apply.draftSignIn');
     } finally {
       setBusy(false);
     }
@@ -276,6 +272,8 @@ export function ApplyPage() {
       )}
 
       {view === 'loading' && <p role="status">{t('common.loading')}</p>}
+
+      {view === 'checkEmail' && <CheckEmail email={form.email} sent={emailSent} onSignIn={() => openSignIn(null)} onWrongEmail={() => { setView('form'); goTo(ACCOUNT_STEP); }} />}
 
       {view === 'signIn' && <ApplicantSignIn email={form.email} notice={notice} load={() => api.getMe()} errorKey={mentorErrorKey} onSignedIn={(application) => openApplication(application)} onBack={startNew} />}
 

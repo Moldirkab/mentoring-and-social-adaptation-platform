@@ -58,6 +58,7 @@ export function mentorErrorKey(error: unknown): MessageKey {
   switch (errorCode(error)) {
     case 'invalid_credentials': return 'errors.invalidCredentials';
     case 'temporary_password_expired': return 'errors.temporaryPasswordExpired';
+    case 'email_not_verified': return 'errors.emailNotVerified';
     case 'session_expired': return 'apply.sessionExpired';
     case 'forbidden': return 'apply.notApplicant';
     case 'not_found': return 'errors.notFound';

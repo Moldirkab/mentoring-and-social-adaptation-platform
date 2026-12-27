@@ -9,6 +9,7 @@ import { GraduateStatus } from '../components/graduate/GraduateStatus';
 import {
   EMPTY_FORM, fromApplication, fromBackendFields, stepOf, toAnswers, toRegistration, validateStep, type GraduateErrors, type GraduateForm,
 } from '../components/graduate/form';
+import { CheckEmail } from '../components/CheckEmail';
 import { Fox } from '../components/Illustrations';
 import { Button } from '../components/ui';
 import { useI18n, type MessageKey } from '../i18n/I18nProvider';
@@ -18,14 +19,14 @@ const [ABOUT_STEP, ACCOUNT_STEP, DOCUMENTS_STEP, REVIEW_STEP] = [0, 1, 2, 3];
 
 /**
  * Public registration of graduates aged 18-23 (FR-02).
- * Step 2 creates the account with a DRAFT application, because documents can be uploaded only
- * after sign-in. The last step submits it. A rejected application can be corrected and submitted again.
+ * Step 2 creates the account with a DRAFT application. The graduate confirms the email and signs in,
+ * because documents can be uploaded only after sign-in. The last step submits it. A rejected application can be corrected and submitted again.
  */
 export function GraduatePage() {
   const { t, formatNumber } = useI18n();
   const client = useMentorApi();
   const api = useGraduateApi();
-  const [view, setView] = useState<'loading' | 'form' | 'signIn' | 'status'>(() => (client.getState().session ? 'loading' : 'form'));
+  const [view, setView] = useState<'loading' | 'form' | 'checkEmail' | 'signIn' | 'status'>(() => (client.getState().session ? 'loading' : 'form'));
   const [step, setStep] = useState(ABOUT_STEP);
   const [form, setForm] = useState<GraduateForm>(EMPTY_FORM);
   const [errors, setErrors] = useState<GraduateErrors>({});
@@ -35,6 +36,7 @@ export function GraduatePage() {
   const [application, setApplication] = useState<GraduateApplication | null>(null);
   const [confirmed, setConfirmed] = useState(false);
   const [confirmError, setConfirmError] = useState(false);
+  const [emailSent, setEmailSent] = useState(true);
   const [justSubmitted, setJustSubmitted] = useState(false);
   const [notice, setNotice] = useState<MessageKey | null>(null);
   const [editing, setEditing] = useState(false); // opened from the review, returns to it
@@ -154,15 +156,11 @@ export function GraduatePage() {
   };
 
   const createAccount = () => run(async () => {
-    await api.register(toRegistration(form));
-    // The draft is saved. A failed sign-in must not look like a failed registration.
-    try {
-      await client.signIn(form.email, form.password);
-      openApplication(await api.getMe());
-    } catch {
-      setForm({ ...EMPTY_FORM, email: form.email.trim() }); // the password is not kept
-      openSignIn('apply.draftSignIn');
-    }
+    setEmailSent((await api.register(toRegistration(form))).email_sent);
+    // The other answers stay, in case the address was wrong and the form is sent again.
+    setForm({ ...form, email: form.email.trim(), password: '', passwordRepeat: '' });
+    setView('checkEmail');
+    focusHeading('check-email');
   });
 
   const saveAnswers = () => run(async () => {
@@ -251,6 +249,8 @@ export function GraduatePage() {
       )}
 
       {view === 'loading' && <p role="status">{t('common.loading')}</p>}
+
+      {view === 'checkEmail' && <CheckEmail email={form.email} sent={emailSent} onSignIn={() => openSignIn(null)} onWrongEmail={() => { setView('form'); goTo(ACCOUNT_STEP); }} />}
 
       {view === 'signIn' && (
         <ApplicantSignIn email={form.email} notice={notice} load={() => api.getMe()} errorKey={graduateErrorKey} onSignedIn={(saved) => openApplication(saved)} onBack={startNew} />

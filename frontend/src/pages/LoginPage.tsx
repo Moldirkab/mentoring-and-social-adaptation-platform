@@ -3,6 +3,7 @@ import { Link, Navigate } from 'react-router-dom';
 import { errorCode } from '../api/client';
 import { mentorErrorKey, useAuth, useMentorApi } from '../api/mentorApi';
 import { AuthLayout } from '../components/AuthLayout';
+import { ResendVerification } from '../components/CheckEmail';
 import { homePath } from '../components/routes';
 import { Button, PasswordField, Tabs, TextField } from '../components/ui';
 import { useI18n, type MessageKey } from '../i18n/I18nProvider';
@@ -84,10 +85,11 @@ function SignInForm() {
     <form ref={formRef} className="form" onSubmit={submit} noValidate>
       {expired && !errors.form && <p className="warning" role="status">{t('apply.sessionExpired')}</p>}
       {errors.form && <p className="form-error" role="alert">{t(errors.form)}</p>}
+      {errors.form === 'errors.emailNotVerified' && <ResendVerification key={login} email={login} />}
       <TextField label={t('fields.login')} autoComplete="username" autoCapitalize="none" spellCheck={false} inputMode="email" value={login} onChange={(e) => setLogin(e.target.value)} error={errors.login && t(errors.login)} required />
       <PasswordField label={t('fields.password')} autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} error={errors.password && t(errors.password)} required />
       <Button type="submit" className="btn--block" busy={busy}>{t('auth.signIn')}</Button>
-      <p className="muted auth-note">{t('auth.help')}</p>
+      <p><Link to="/forgot-password">{t('auth.forgot')}</Link></p>
     </form>
   );
 }

@@ -34,7 +34,7 @@ type Reply = [status: number, body: unknown];
 /** Answers like the backend does; each test replaces only what it needs. Keys may start with a method. */
 function backend(replies: Record<string, Reply | (() => Reply)> = {}) {
   const all: typeof replies = {
-    '/mentors/register': [201, { user_id: 'u1', application_id: 'a1', email: ME.email, role: 'MENTOR_CANDIDATE', status: 'DRAFT' }],
+    '/mentors/register': [201, { user_id: 'u1', application_id: 'a1', email: ME.email, role: 'MENTOR_CANDIDATE', status: 'DRAFT', email_sent: true }],
     '/auth/login': [200, { access_token: 'token-1', token_type: 'bearer', expires_in: 900, must_change_password: false }],
     '/mentors/me': [200, ME],
     ...replies,
@@ -151,6 +151,9 @@ describe('five-step registration', () => {
     fireEvent.click(screen.getByLabelText(/I am a citizen/));
     fireEvent.click(screen.getByLabelText(/I live in Kazakhstan/));
     fillUntilDocuments();
+    expect(await screen.findByText(/We sent a link to aru@example.org/)).toBeInTheDocument();
+    expect(fetchFn).toHaveBeenCalledTimes(1);
+    await confirmAndSignIn();
     expect(await screen.findByText('0 of 7 uploaded')).toBeInTheDocument();
     step('Documents');
     expect(screen.queryByText("Spouse's consent")).not.toBeInTheDocument();
@@ -198,13 +201,48 @@ describe('five-step registration', () => {
     expect(screen.getByLabelText(/^Why do you want/)).toHaveValue(VALID.motivation);
   });
 
-  it('asks to sign in when the draft was saved but the automatic sign-in failed', async () => {
-    renderApply(backend({ '/auth/login': [500, {}] }));
+  it('lets the applicant correct a wrong address without filling in the form again', async () => {
+    const fetchFn = backend();
+    renderApply(fetchFn);
     fillUntilDocuments();
-    expect(await screen.findByText(/Your draft has been saved. Sign in to upload/)).toBeInTheDocument();
-    expect(screen.getByLabelText(/^Email/)).toHaveValue('aru@example.org');
+    fireEvent.click(await screen.findByRole('button', { name: 'Wrong address' }));
+    step('Account details');
+    expect(screen.getByLabelText(/^Password/)).toHaveValue('');
+    fill(/^Email/, 'right@example.org');
+    fill(/^Password/, VALID.password);
+    fill(/^Repeat password/, VALID.password);
+    next();
+    expect(screen.getByLabelText(/^Why do you want/)).toHaveValue(VALID.motivation);
+    next();
+    expect(await screen.findByText(/We sent a link to right@example.org/)).toBeInTheDocument();
+    expect(JSON.parse(String(fetchFn.mock.calls.at(-1)![1]!.body))).toEqual({ ...toRegistration(VALID), email: 'right@example.org' });
+  });
+
+  it('says that the email was not sent, and sends it again', async () => {
+    const fetchFn = backend({ '/mentors/register': [201, { email_sent: false }], '/auth/verify-email/request': [204, null] });
+    renderApply(fetchFn);
+    fillUntilDocuments();
+    expect(await screen.findByRole('alert')).toHaveTextContent('the email to aru@example.org could not be sent');
+    fireEvent.click(screen.getByRole('button', { name: 'Send the email again' }));
+    expect(await screen.findByText(/the email is on its way/)).toBeInTheDocument();
+    expect(JSON.parse(String(fetchFn.mock.calls.at(-1)![1]!.body))).toEqual({ email: 'aru@example.org' });
+  });
+
+  it('explains that the email is not confirmed yet', async () => {
+    renderApply(backend({ '/auth/login': [403, { errors: [{ field: 'email', message: '' }] }] }));
+    fillUntilDocuments();
+    await confirmAndSignIn();
+    expect(await screen.findByText(/Your email is not confirmed yet/)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Send the email again' })).toBeInTheDocument();
   });
 });
+
+/** The applicant opened the link in the email in another tab and came back. */
+async function confirmAndSignIn() {
+  fireEvent.click(await screen.findByRole('button', { name: 'I confirmed it, sign in' }));
+  expect(screen.getByLabelText(/^Email/)).toHaveValue('aru@example.org');
+  signInAgain();
+}
 
 async function signIn(fetchFn: typeof fetch, uploadFn?: UploadFn) {
   renderApply(fetchFn, uploadFn);
