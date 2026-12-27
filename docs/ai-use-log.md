@@ -69,6 +69,7 @@ _AI was used as an assisting tool for writing, organisation, and review of the c
 | 27 Dec 2026    | 5. Proof of concept           | Explain the test results and the steps to run the tests and complete this section.                                                                     |
 | 27 Dec 2026    | All sections                  | Check the changes on GitHub and update the report. Simplify weeks 4 and 5 of the plan.                                                                 |
 | 27 Dec 2026    | 1. Requirements               | Make two separate tables for functional and non-functional requirements in sequential order.                                                           |
+
 # MTR Progress Report
 
 **Tool:** Claude (Anthropic)
@@ -83,10 +84,9 @@ _AI was used as an assisting tool for writing, organisation, and review of the c
 
 ## Key Prompts
 
-| Date | Section | Prompt (Summary) |
-|---|---|---|
+| Date        | Section      | Prompt (Summary)                                                                                                   |
+| ----------- | ------------ | ------------------------------------------------------------------------------------------------------------------ |
 | 27 Dec 2026 | All sections | Prepare the MTR report from the PA2 report and the teacher's requirements. Show the text before creating the file. |
-| 27 Dec 2026 | 4. Progress | Explain that work in weeks 1-2 was done locally and pushed later. |
-| 27 Dec 2026 | All sections | Update the report after email verification and password reset were merged. |
-| 27 Dec 2026 | 4.3 Variance | Prepare the cost variance table. |
-| [date] | Program code | [your real prompts for the code] |
+| 27 Dec 2026 | 4. Progress  | Explain that work in weeks 1-2 was done locally and pushed later.                                                  |
+| 27 Dec 2026 | All sections | Update the report after email verification and password reset were merged.                                         |
+| 27 Dec 2026 | 4.3 Variance | Prepare the cost variance table.                                                                                   |                                                                                 |
