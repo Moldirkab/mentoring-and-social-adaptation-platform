@@ -7,7 +7,7 @@ from sqlalchemy.orm import Session
 
 from app.db import get_db
 from app.dependencies import get_current_user
-from app.models import MENTOR_ROLES, Role, User
+from app.models import MENTOR_ROLES, ApplicationStatus, Role, User
 from app.schemas import UserOut
 
 router = APIRouter(prefix="/api/v1/users", tags=["users"])
@@ -25,7 +25,8 @@ def get_user(user_id: uuid.UUID, current: User = Depends(get_current_user), db: 
     """Allowed for: the user themself, the system administrator, and coordinators.
 
     Coordinators can read any mentor applicant or mentor (mentors do not belong to an
-    organisation), and other users only within their own organisation (FR-18).
+    organisation), and other users only within their own organisation (FR-18). An applicant
+    whose application is still a draft is not visible to coordinators.
 
     Mentor applicants and mentors cannot read mentee accounts here. Mentors will see a mentee
     only within an active pair, which is handled by the Matching & Pairs service.
@@ -44,6 +45,12 @@ def get_user(user_id: uuid.UUID, current: User = Depends(get_current_user), db: 
         current.role == Role.NGO_COORDINATOR
         and target.role not in MENTOR_ROLES
         and target.organisation_id != current.organisation_id
+    ):
+        raise _forbidden
+    if (
+        current.role == Role.NGO_COORDINATOR
+        and target.mentor_application is not None
+        and target.mentor_application.status == ApplicationStatus.DRAFT
     ):
         raise _forbidden
     return UserOut.model_validate(target)

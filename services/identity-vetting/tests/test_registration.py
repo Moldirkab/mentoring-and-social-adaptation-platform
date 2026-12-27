@@ -10,13 +10,13 @@ def test_health(client):
     assert response.json() == {"status": "ok", "database": "ok"}
 
 
-def test_register_mentor_creates_pending_application(client, db, registration_payload):
+def test_register_mentor_creates_draft_application(client, db, registration_payload):
     response = client.post("/api/v1/mentors/register", json=registration_payload())
 
     assert response.status_code == 201
     body = response.json()
     assert body["role"] == "MENTOR_CANDIDATE"
-    assert body["status"] == "PENDING"
+    assert body["status"] == "DRAFT"
     assert body["email"] == "aliya.mentor@example.org"
 
 
@@ -37,7 +37,7 @@ def test_registration_is_saved_in_postgresql(client, db, registration_payload):
     assert profile.interests == ["programming", "football"]
 
     application = db.scalar(select(MentorApplication).where(MentorApplication.mentor_id == user.id))
-    assert application.status == ApplicationStatus.PENDING
+    assert application.status == ApplicationStatus.DRAFT
 
 
 def test_password_is_stored_hashed_with_argon2id(client, db, registration_payload):
@@ -70,7 +70,7 @@ def test_registered_mentor_can_sign_in_and_see_own_application(client, registrat
     response = client.get("/api/v1/mentors/me", headers=headers)
     assert response.status_code == 200
     body = response.json()
-    assert body["status"] == "PENDING"
+    assert body["status"] == "DRAFT"
     assert body["role"] == "MENTOR_CANDIDATE"
     assert body["first_name"] == "Aliya"
     assert body["documents"] == []

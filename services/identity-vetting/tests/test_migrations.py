@@ -75,3 +75,30 @@ def test_existing_organisations_become_ngos_after_migration_0004():
 
     with engine.connect() as conn:
         assert conn.execute(text("SELECT name, type FROM organisations")).one() == ("Old", "NGO")
+
+
+def test_existing_applications_keep_their_status_after_migration_0005():
+    config = alembic_config()
+    command.downgrade(config, "0004")
+    try:
+        with engine.begin() as conn:
+            conn.execute(
+                text(
+                    "INSERT INTO users (id, email, password_hash, role, first_name, last_name, is_active, created_at) "
+                    "VALUES (:id, 'old@example.org', 'x', 'MENTOR_CANDIDATE', 'Old', 'Mentor', true, now())"
+                ),
+                {"id": USER_ID},
+            )
+            conn.execute(
+                text(
+                    "INSERT INTO mentor_applications (id, mentor_id, status, created_at, updated_at) "
+                    "VALUES (:id, :id, 'PENDING', now(), now())"
+                ),
+                {"id": USER_ID},
+            )
+    finally:
+        command.upgrade(config, "head")
+
+    with engine.connect() as conn:
+        row = conn.execute(text("SELECT status, submitted_at, consent_given_at FROM mentor_applications")).one()
+    assert row == ("PENDING", None, None)

@@ -5,7 +5,7 @@ import uuid
 from datetime import date, datetime
 from typing import Annotated
 
-from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator
+from pydantic import BaseModel, ConfigDict, EmailStr, Field, ValidationInfo, field_validator
 
 from app.models import ApplicationStatus, DocumentOwner, DocumentType, MaritalStatus, MeetingFormat, OrganisationType, Role
 
@@ -55,15 +55,11 @@ class AdminCreate(BaseModel):
         return check_password_strength(value)
 
 
-class MentorRegistrationRequest(BaseModel):
-    """Personal information and questionnaire of a mentor applicant."""
+class MentorAnswers(BaseModel):
+    """Personal information and questionnaire of a mentor applicant. Can be changed in a draft."""
 
     # extra="forbid" rejects unknown fields, so a client cannot send "role" or "status".
     model_config = ConfigDict(str_strip_whitespace=True, extra="forbid")
-
-    # Account
-    email: EmailStr
-    password: str = Field(min_length=PASSWORD_MIN_LENGTH, max_length=PASSWORD_MAX_LENGTH)
 
     # Personal information
     first_name: ShortText
@@ -75,25 +71,23 @@ class MentorRegistrationRequest(BaseModel):
     is_citizen_kz: bool = Field(description="Applicant confirms citizenship of Kazakhstan")
     is_permanent_resident: bool = Field(description="Applicant confirms permanent residence in Kazakhstan")
     marital_status: MaritalStatus = Field(description="Spouse documents are expected only if MARRIED")
+    separated_from_spouse: bool = Field(
+        default=False,
+        description="Married, but family relations have ended or the spouses have lived apart for over a year. "
+        "The spouse's consent is then not required.",
+    )
 
     # Questionnaire
     motivation: str = Field(min_length=20, max_length=2000)
     experience: str | None = Field(default=None, max_length=2000)
+    education_and_skills: str | None = Field(
+        default=None, max_length=1000, description="Education, profession and skills"
+    )
     interests: list[str] = Field(min_length=1, max_length=20)
     meeting_format: MeetingFormat
     availability: str = Field(min_length=1, max_length=500)
 
-    @field_validator("email")
-    @classmethod
-    def normalise_email(cls, value: str) -> str:
-        return value.lower()
-
-    @field_validator("password")
-    @classmethod
-    def password_strength(cls, value: str) -> str:
-        return check_password_strength(value)
-
-    @field_validator("patronymic", "experience")
+    @field_validator("patronymic", "experience", "education_and_skills")
     @classmethod
     def empty_to_none(cls, value: str | None) -> str | None:
         return value or None
@@ -135,6 +129,13 @@ class MentorRegistrationRequest(BaseModel):
             raise ValueError("Mentors must permanently reside in Kazakhstan")
         return value
 
+    @field_validator("separated_from_spouse")
+    @classmethod
+    def only_if_married(cls, value: bool, info: ValidationInfo) -> bool:
+        if value and info.data.get("marital_status") == MaritalStatus.NOT_MARRIED:
+            raise ValueError("Only married applicants can be separated from their spouse")
+        return value
+
     @field_validator("interests")
     @classmethod
     def clean_interests(cls, value: list[str]) -> list[str]:
@@ -148,6 +149,31 @@ class MentorRegistrationRequest(BaseModel):
             if item.lower() not in (c.lower() for c in cleaned):
                 cleaned.append(item)
         return cleaned
+
+
+class MentorRegistrationRequest(MentorAnswers):
+    """The answers together with the new account and the consent."""
+
+    email: EmailStr
+    password: str = Field(min_length=PASSWORD_MIN_LENGTH, max_length=PASSWORD_MAX_LENGTH)
+    personal_data_consent: bool = Field(description="Consent to the processing of personal data")
+
+    @field_validator("email")
+    @classmethod
+    def normalise_email(cls, value: str) -> str:
+        return value.lower()
+
+    @field_validator("password")
+    @classmethod
+    def password_strength(cls, value: str) -> str:
+        return check_password_strength(value)
+
+    @field_validator("personal_data_consent")
+    @classmethod
+    def consent_is_required(cls, value: bool) -> bool:
+        if not value:
+            raise ValueError("Consent to the processing of personal data is required")
+        return value
 
 
 class MentorRegistrationResponse(BaseModel):
@@ -294,17 +320,23 @@ class MentorMeResponse(BaseModel):
     birth_date: date | None
     phone: str | None
     city: str | None
+    is_citizen_kz: bool
+    is_permanent_resident: bool
     marital_status: MaritalStatus | None
+    separated_from_spouse: bool
     motivation: str
     experience: str | None
+    education_and_skills: str | None
     interests: list[str]
     meeting_format: MeetingFormat
     availability: str
     application_id: uuid.UUID
     status: ApplicationStatus
+    submitted_at: datetime | None
+    consent_given_at: datetime | None
     documents: list[DocumentOut]
     missing_documents: list[DocumentType] = Field(
-        description="Expected documents not uploaded yet. Informational: it never changes the status."
+        description="Required documents not uploaded yet. A draft can be submitted only when this list is empty."
     )
 
 
@@ -318,6 +350,7 @@ class ApplicationSummary(BaseModel):
     status: ApplicationStatus
     document_count: int
     created_at: datetime
+    submitted_at: datetime | None
 
 
 class UserOut(BaseModel):

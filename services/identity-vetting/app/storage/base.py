@@ -36,6 +36,11 @@ class Storage(ABC):
     def exists(self, key: str) -> bool:
         """Return True if data is stored under key."""
 
-    def signed_url(self, key: str, filename: str, content_type: str, expires_seconds: int) -> str:
-        """Return a temporary link that downloads the file without signing in."""
+    def signed_url(
+        self, key: str, filename: str, content_type: str, expires_seconds: int, inline: bool = False
+    ) -> str:
+        """Return a temporary link that works without signing in.
+
+        The browser downloads the file, or shows it if inline is true.
+        """
         raise LinksNotSupportedError("This storage does not support signed links")

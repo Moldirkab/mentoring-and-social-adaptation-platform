@@ -3,8 +3,8 @@ import uuid
 import pytest
 from sqlalchemy import select
 
-from app.models import ApplicationStatus, MentorApplication, MentorDocument, MentorProfile, Role
-from tests.conftest import JPG_BYTES, PDF_BYTES, PNG_BYTES, login
+from app.models import ApplicationStatus, MentorDocument, MentorProfile, Role
+from tests.conftest import JPG_BYTES, PDF_BYTES, PNG_BYTES, login, set_status
 
 DOCUMENTS = "/api/v1/mentors/me/documents"
 
@@ -82,13 +82,10 @@ def test_file_name_cannot_choose_the_storage_path(client, db, applicant):
     assert ".." not in document.storage_key
 
 
-def test_upload_is_blocked_when_application_is_not_pending(client, db, applicant):
-    application = db.scalar(select(MentorApplication).where(MentorApplication.mentor_id == applicant["id"]))
-    application.status = ApplicationStatus.REJECTED
-    db.commit()
-
-    response = upload(client, applicant["headers"], PDF_BYTES)
-    assert response.status_code == 409
+@pytest.mark.parametrize("status", [s for s in ApplicationStatus if s != ApplicationStatus.DRAFT])
+def test_upload_is_blocked_after_submission(client, applicant, status):
+    set_status(applicant["id"], status)
+    assert upload(client, applicant["headers"], PDF_BYTES).status_code == 409
 
 
 def test_upload_requires_authentication(client):
@@ -176,13 +173,13 @@ def test_married_applicant_is_asked_for_spouse_documents(client, married_applica
     assert set(me["missing_documents"]) == set(APPLICANT_TYPES + SPOUSE_TYPES)
 
 
-def test_complete_documents_do_not_approve_the_mentor(client, married_applicant):
+def test_complete_documents_do_not_submit_or_approve(client, married_applicant):
     for document_type in APPLICANT_TYPES + SPOUSE_TYPES:
         assert upload(client, married_applicant["headers"], PDF_BYTES, document_type=document_type).status_code == 201
 
     me = get_me(client, married_applicant["headers"])
     assert me["missing_documents"] == []
-    assert me["status"] == "PENDING"
+    assert me["status"] == "DRAFT"
     assert me["role"] == "MENTOR_CANDIDATE"
 
 

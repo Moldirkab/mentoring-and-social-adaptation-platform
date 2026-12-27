@@ -16,6 +16,7 @@ class Settings(BaseSettings):
     jwt_expire_minutes: int = 15
     temporary_password_hours: int = Field(default=72, ge=1)
     max_upload_mb: int = 10
+    cors_origins: str = ""  # comma-separated addresses of web clients; empty means none
 
     storage_backend: Literal["local", "minio"] = "local"
     storage_dir: str = "./storage"  # used by the local backend
@@ -32,6 +33,10 @@ class Settings(BaseSettings):
         if self.storage_backend == "minio" and not (self.minio_access_key and self.minio_secret_key):
             raise ValueError("STORAGE_BACKEND=minio needs MINIO_ACCESS_KEY and MINIO_SECRET_KEY")
         return self
+
+    @property
+    def allowed_origins(self) -> list[str]:
+        return [origin.strip().rstrip("/") for origin in self.cors_origins.split(",") if origin.strip()]
 
     @property
     def max_upload_bytes(self) -> int:

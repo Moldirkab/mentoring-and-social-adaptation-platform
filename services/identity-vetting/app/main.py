@@ -4,6 +4,7 @@ from contextlib import asynccontextmanager
 from fastapi import Depends, FastAPI, HTTPException
 from fastapi.concurrency import run_in_threadpool
 from fastapi.exceptions import RequestValidationError
+from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
@@ -37,6 +38,15 @@ app = FastAPI(
         "Registration, sign-in, role-based access control and mentor applications "
         "for the mentoring and social adaptation platform."
     ),
+)
+
+# Lets the web client on another address call the API from a browser. Sign-in uses the
+# Authorization header, not cookies, so credentials are not allowed.
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=get_settings().allowed_origins,
+    allow_methods=["GET", "POST", "PUT", "DELETE"],
+    allow_headers=["Authorization", "Content-Type"],
 )
 
 app.add_exception_handler(RequestValidationError, validation_exception_handler)

@@ -43,6 +43,7 @@ MENTOR_ROLES = {Role.MENTOR_CANDIDATE, Role.MENTOR}
 
 
 class ApplicationStatus(str, enum.Enum):
+    DRAFT = "DRAFT"  # not submitted yet: only the applicant can see it
     PENDING = "PENDING"
     APPROVED = "APPROVED"
     REJECTED = "REJECTED"
@@ -100,11 +101,18 @@ SPOUSE_DOCUMENT_TYPES = frozenset(
 )
 
 
-def expected_documents(marital_status: MaritalStatus | None) -> list[DocumentType]:
-    """Documents expected for an application: spouse documents only if the applicant is married."""
-    return [
-        t for t in DocumentType if t.owner == DocumentOwner.APPLICANT or marital_status == MaritalStatus.MARRIED
-    ]
+def required_documents(marital_status: MaritalStatus | None, separated_from_spouse: bool) -> list[DocumentType]:
+    """Documents an application needs before it can be submitted (Order No. 97, paragraph 8).
+
+    Spouse documents are required only from married applicants. The spouse's consent is not
+    required if family relations have ended or the spouses have lived apart for over a year.
+    """
+    required = [t for t in DocumentType if t.owner == DocumentOwner.APPLICANT]
+    if marital_status == MaritalStatus.MARRIED:
+        required += [t for t in DocumentType if t.owner == DocumentOwner.SPOUSE]
+        if separated_from_spouse:
+            required.remove(DocumentType.SPOUSE_CONSENT)
+    return required
 
 
 class OrganisationType(str, enum.Enum):
@@ -164,8 +172,11 @@ class MentorProfile(Base):
     is_permanent_resident: Mapped[bool] = mapped_column(Boolean)
     # NULL only for mentors registered before this field existed; registration requires it.
     marital_status: Mapped[MaritalStatus | None] = mapped_column(_enum(MaritalStatus, "marital_status"))
+    # Married, but family relations have ended or the spouses have lived apart for over a year.
+    separated_from_spouse: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
     motivation: Mapped[str] = mapped_column(Text)
     experience: Mapped[str | None] = mapped_column(Text)
+    education_and_skills: Mapped[str | None] = mapped_column(Text)
     interests: Mapped[list[str]] = mapped_column(JSON)
     meeting_format: Mapped[MeetingFormat] = mapped_column(_enum(MeetingFormat, "meeting_format"))
     availability: Mapped[str] = mapped_column(Text)
@@ -181,8 +192,12 @@ class MentorApplication(Base):
         Uuid, ForeignKey("users.id", ondelete="CASCADE"), unique=True
     )
     status: Mapped[ApplicationStatus] = mapped_column(
-        _enum(ApplicationStatus, "application_status"), default=ApplicationStatus.PENDING, index=True
+        _enum(ApplicationStatus, "application_status"), default=ApplicationStatus.DRAFT, index=True
     )
+    submitted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # Consent to personal data processing. NULL only for applications older than these fields.
+    consent_given_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    consent_version: Mapped[str | None] = mapped_column(String(20))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=utcnow, onupdate=utcnow
