@@ -48,7 +48,7 @@ beforeEach(() => localStorage.clear());
 
 describe('sign-in', () => {
   it.each<[Role, string]>([
-    ['NGO_COORDINATOR', 'Coordinator'], ['ORPHANAGE_STAFF', 'Orphanage or boarding school staff'],
+    ['NGO_COORDINATOR', 'Coordinator'],
     ['MENTEE_MINOR', 'Mentee'], ['MENTEE_GRADUATE', 'Graduate'],
   ])('opens the welcome page for %s', async (role, label) => {
     const { fetchFn } = start({ '/auth/login': login(role) });

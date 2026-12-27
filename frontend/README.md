@@ -3,8 +3,9 @@
 The frontend of the platform, built with **React, TypeScript and Vite**. It works with the real backend services.
 The earlier clickable prototype with sample data is a separate application in [`prototype/`](../prototype/).
 
-**Implemented so far:** sign-in for every role (`/login`), mentor registration (`/apply`) and the administrator pages for
-organisations and coordinators (`/admin/...`), in Russian, Kazakh and English.
+**Implemented so far:** sign-in for every role (`/login`), mentor registration (`/apply`), the administrator pages for
+organisations and coordinators (`/admin/...`) and the registration of children by staff of their institution
+(`/children`), in Russian, Kazakh and English.
 
 ## Running
 
@@ -44,7 +45,8 @@ always uses port 3000 and does not start if the port is busy. If the service has
 
 All roles sign in on `/login` with an email, or with a username if the account has one. A user with a temporary password
 must first set their own on `/set-password`; administrators need at least 12 characters. Then mentor applicants go to
-`/apply`, the administrator to `/admin/organisations`, and other roles go to `/home`, a welcome page until their own pages are built.
+`/apply`, the administrator to `/admin/organisations`, orphanage and boarding school staff to `/children`, and other roles go to
+`/home`, a welcome page until their own pages are built.
 
 Graduates have a button to `/graduates`, which says that online registration is not open yet; the form is not built.
 
@@ -58,6 +60,16 @@ A suspended account gets the same message as a wrong password, because the servi
 
 A temporary password is shown only once, right after it is created, and is never saved in the browser. Editing and
 deactivating organisations, and editing coordinators, need new backend endpoints and are not available yet.
+
+## Children
+
+Staff of an orphanage or boarding school use `/children` to register children aged 10-17 of their own institution,
+open a profile, suspend or reactivate an account, and give a new temporary password. Children cannot register themselves.
+
+The form needs the consent of the child's legal representative: the document number, a scan (PDF, JPG or PNG), or both.
+The service sets the role and the institution. The child signs in with the username and the temporary password, and must
+then set their own. The list has only names and account data; a profile is loaded only when it is opened, because the
+service records every view. The page needs the `/mentees` endpoints of the service.
 
 ## Mentor registration
 
@@ -76,7 +88,7 @@ only for the owner of the document.
 
 - `src/api/` — `client.ts` sends requests and keeps the session; the other files contain endpoints and types
 - `src/pages/` — pages
-- `src/components/` — shared components; `routes.tsx` protects pages; `apply/` contains the registration steps, `admin/` the administrator dialogs
+- `src/components/` — shared components; `routes.tsx` protects pages; `apply/` contains the registration steps, `admin/` the administrator dialogs, `children/` the child registration and profile
 - `src/i18n/`, `src/locales/` — language support and translations
 - `src/styles/` — global styles
 - `tests/` — tests
