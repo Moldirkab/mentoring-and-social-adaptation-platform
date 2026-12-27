@@ -1,4 +1,4 @@
-import { Link, Outlet, useLocation, useNavigate } from 'react-router-dom';
+import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth, useMentorApi } from '../api/mentorApi';
 import { useI18n } from '../i18n/I18nProvider';
 import { Star } from './Illustrations';
@@ -28,6 +28,12 @@ export function Layout() {
             <span className="brand-mark" aria-hidden="true"><Star size={20} /></span>
             <span className="brand-name">{t('app.name')}</span>
           </Link>
+          {session?.role === 'SYSTEM_ADMIN' && !session.mustChangePassword && (
+            <nav className="nav" aria-label={t('nav.label')}>
+              <NavLink to="/admin/organisations">{t('admin.organisations')}</NavLink>
+              <NavLink to="/admin/coordinators">{t('admin.coordinators')}</NavLink>
+            </nav>
+          )}
           <div className="topbar-tools">
             <LanguageSwitcher />
             {session && <button type="button" className="lang-button" onClick={signOut}>{t('auth.signOut')}</button>}

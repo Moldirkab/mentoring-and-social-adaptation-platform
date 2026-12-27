@@ -35,6 +35,8 @@ export function dynamicKeys() {
   const keys = [];
   const add = (prefix, values) => values.forEach((v) => keys.push(`${prefix}.${v}`));
   add('role', enumValues('ROLES'));
+  add('organisationType', enumValues('ORGANISATION_TYPES', 'adminApi.ts'));
+  add('organisationTab', ['ALL', ...enumValues('ORGANISATION_TYPES', 'adminApi.ts')]);
   add('city', enumValues('CITIES'));
   add('interest', enumValues('INTERESTS'));
   add('dayPart', enumValues('DAY_PARTS'));

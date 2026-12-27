@@ -1,0 +1,76 @@
+// Administrator endpoints of the Identity & Vetting service.
+import { useMemo } from 'react';
+import type { MessageKey } from '../i18n/I18nProvider';
+import { errorCode, type ApiClient } from './client';
+import { mentorErrorKey, useMentorApi } from './mentorApi';
+
+export const ORGANISATION_TYPES = ['NGO', 'ORPHANAGE', 'BOARDING_SCHOOL'] as const;
+export type OrganisationType = (typeof ORGANISATION_TYPES)[number];
+
+export interface NewOrganisation { type: OrganisationType; name: string; city: string }
+export interface Organisation extends NewOrganisation { id: string; created_at: string }
+
+export interface NewCoordinator {
+  organisation_id: string;
+  last_name: string;
+  first_name: string;
+  patronymic: string | null;
+  email: string;
+}
+export interface Coordinator {
+  id: string;
+  email: string;
+  first_name: string;
+  last_name: string;
+  patronymic: string | null;
+  organisation: Organisation;
+  is_active: boolean;
+  must_change_password: boolean;
+  created_at: string;
+}
+/** The service returns the password only once. */
+export interface TemporaryPassword { temporary_password: string; expires_at: string }
+
+export class AdminApi {
+  constructor(private client: ApiClient) {}
+
+  listOrganisations() {
+    return this.client.request<Organisation[]>('/admin/organisations');
+  }
+
+  createOrganisation(body: NewOrganisation) {
+    return this.client.request<Organisation>('/admin/organisations', { json: body });
+  }
+
+  listCoordinators() {
+    return this.client.request<Coordinator[]>('/admin/coordinators');
+  }
+
+  createCoordinator(body: NewCoordinator) {
+    return this.client.request<TemporaryPassword & { coordinator: Coordinator }>('/admin/coordinators', { json: body });
+  }
+
+  setCoordinatorActive(id: string, active: boolean) {
+    return this.client.request<Coordinator>(`/admin/coordinators/${encodeURIComponent(id)}`, { method: 'PATCH', json: { is_active: active } });
+  }
+
+  resetCoordinatorPassword(id: string) {
+    return this.client.request<TemporaryPassword>(`/admin/coordinators/${encodeURIComponent(id)}/temporary-password`, { method: 'POST' });
+  }
+}
+
+export function useAdminApi() {
+  const client = useMentorApi();
+  return useMemo(() => new AdminApi(client), [client]);
+}
+
+export function adminErrorKey(error: unknown): MessageKey {
+  switch (errorCode(error)) {
+    case 'unavailable': return 'errors.unavailable';
+    case 'forbidden': return 'notFound.forbiddenText';
+    default: return mentorErrorKey(error);
+  }
+}
+
+export const fullName = (c: Pick<Coordinator, 'last_name' | 'first_name' | 'patronymic'>) =>
+  [c.last_name, c.first_name, c.patronymic].filter(Boolean).join(' ');

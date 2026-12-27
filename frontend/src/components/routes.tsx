@@ -13,6 +13,7 @@ const isMentor = (role: Role | null) => role === 'MENTOR_CANDIDATE' || role === 
 /** The first page of a signed-in user. */
 export function homePath({ role, mustChangePassword }: Session): string {
   if (mustChangePassword) return '/set-password';
+  if (role === 'SYSTEM_ADMIN') return '/admin/organisations';
   return isMentor(role) ? '/apply' : '/home';
 }
 

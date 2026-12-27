@@ -3,8 +3,8 @@
 The frontend of the platform, built with **React, TypeScript and Vite**. It works with the real backend services.
 The earlier clickable prototype with sample data is a separate application in [`prototype/`](../prototype/).
 
-**Implemented so far:** sign-in for every role (`/login`) and mentor registration (`/apply`), in Russian, Kazakh and
-English.
+**Implemented so far:** sign-in for every role (`/login`), mentor registration (`/apply`) and the administrator pages for
+organisations and coordinators (`/admin/...`), in Russian, Kazakh and English.
 
 ## Running
 
@@ -44,12 +44,20 @@ always uses port 3000 and does not start if the port is busy. If the service has
 
 All roles sign in on `/login` with an email, or with a username if the account has one. A user with a temporary password
 must first set their own on `/set-password`; administrators need at least 12 characters. Then mentor applicants go to
-`/apply`, and other roles go to `/home`, a welcome page until their own pages are built.
+`/apply`, the administrator to `/admin/organisations`, and other roles go to `/home`, a welcome page until their own pages are built.
 
 Graduates have a button to `/graduates`, which says that online registration is not open yet; the form is not built.
 
 The role is read from the access token and only decides which page is shown. The service checks the role on every request.
 A suspended account gets the same message as a wrong password, because the service does not reveal which accounts exist.
+
+## Administrator pages
+
+- `/admin/organisations` — list, search and add NGOs, orphanages and boarding schools; add a coordinator to an NGO
+- `/admin/coordinators` — list, search and add coordinators; suspend, reactivate, or give a new temporary password
+
+A temporary password is shown only once, right after it is created, and is never saved in the browser. Editing and
+deactivating organisations, and editing coordinators, need new backend endpoints and are not available yet.
 
 ## Mentor registration
 
@@ -68,7 +76,7 @@ only for the owner of the document.
 
 - `src/api/` — `client.ts` sends requests and keeps the session; the other files contain endpoints and types
 - `src/pages/` — pages
-- `src/components/` — shared components; `routes.tsx` protects pages; `apply/` contains the registration steps
+- `src/components/` — shared components; `routes.tsx` protects pages; `apply/` contains the registration steps, `admin/` the administrator dialogs
 - `src/i18n/`, `src/locales/` — language support and translations
 - `src/styles/` — global styles
 - `tests/` — tests
