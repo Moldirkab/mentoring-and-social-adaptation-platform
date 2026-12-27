@@ -86,6 +86,7 @@ Each service has its own database (database per service).
 | File storage                    | MinIO                                                |
 | Containerization and deployment | Docker and Docker Compose                            |
 | Testing                         | pytest and frontend testing tools                    |
+| Continuous integration          | GitHub Actions                                       |
 | Version control                 | Git and GitHub                                       |
 
 These technologies describe the planned architecture. Final implementation and testing will determine whether adjustments are needed.
@@ -103,6 +104,7 @@ Additional documentation will be added as the project progresses.
 
 ```text
 mentoring-and-social-adaptation-platform/
+├── .github/workflows/       # Automatic tests (CI)
 ├── services/
 │   ├── identity-vetting/    # Identity & Vetting service
 │   ├── matching-pairs/      # Matching & Pairs service
@@ -126,6 +128,7 @@ The team uses GitHub for version control and YouTrack for task management.
 - Commits and pull requests reference their corresponding YouTrack task IDs.
 - Changes are submitted through pull requests.
 - Another team member reviews changes before they are merged into `main`.
+- GitHub Actions runs all tests for every pull request into `main` and again after each merge ([ci.yml](.github/workflows/ci.yml)). A pull request is merged only when both jobs, "Backend tests" and "Frontend tests", are green.
 - Requirements, design decisions, and implementation progress are documented throughout development.
 
 ## Team Members
