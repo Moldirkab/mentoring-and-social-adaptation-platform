@@ -28,6 +28,8 @@ export interface Coordinator {
   must_change_password: boolean;
   created_at: string;
 }
+/** The link itself is only in the email. `email_sent` is false if the mail server did not accept it. */
+export interface InvitationSent { email_sent: boolean; expires_at: string }
 /** The service returns the password only once. */
 export interface TemporaryPassword { temporary_password: string; expires_at: string }
 
@@ -47,15 +49,15 @@ export class AdminApi {
   }
 
   createCoordinator(body: NewCoordinator) {
-    return this.client.request<TemporaryPassword & { coordinator: Coordinator }>('/admin/coordinators', { json: body });
+    return this.client.request<InvitationSent & { coordinator: Coordinator }>('/admin/coordinators', { json: body });
   }
 
   setCoordinatorActive(id: string, active: boolean) {
     return this.client.request<Coordinator>(`/admin/coordinators/${encodeURIComponent(id)}`, { method: 'PATCH', json: { is_active: active } });
   }
 
-  resetCoordinatorPassword(id: string) {
-    return this.client.request<TemporaryPassword>(`/admin/coordinators/${encodeURIComponent(id)}/temporary-password`, { method: 'POST' });
+  inviteCoordinator(id: string) {
+    return this.client.request<InvitationSent>(`/admin/coordinators/${encodeURIComponent(id)}/invitation`, { method: 'POST' });
   }
 }
 

@@ -23,7 +23,7 @@ export function CoordinatorsPage() {
 
   const actions = useAccountActions<Coordinator>({
     setActive: (id, active) => api.setCoordinatorActive(id, active),
-    resetPassword: (id) => api.resetCoordinatorPassword(id),
+    invite: (id) => api.inviteCoordinator(id),
     onSaved: saveCoordinator,
     login: (c) => c.email,
     loginLabel: 'fields.email',
