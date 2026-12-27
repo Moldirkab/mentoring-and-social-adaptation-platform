@@ -8,7 +8,7 @@ from typing import Literal
 from fastapi import HTTPException, Response, status
 
 from app.config import get_settings
-from app.models import MenteeConsent, MentorDocument
+from app.models import GraduateDocument, MenteeConsent, MentorDocument
 from app.schemas import DocumentLink
 from app.storage import LinksNotSupportedError, Storage, StorageUnavailableError
 
@@ -20,7 +20,7 @@ _PREVIEWABLE = {"application/pdf", "image/jpeg", "image/png"}
 
 
 def create_link(
-    document: MentorDocument | MenteeConsent,
+    document: MentorDocument | MenteeConsent | GraduateDocument,
     storage: Storage,
     response: Response,
     disposition: Disposition = "attachment",

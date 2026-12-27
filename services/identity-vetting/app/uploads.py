@@ -1,14 +1,17 @@
 """Checks for uploaded files, shared by all endpoints that accept documents."""
 
 import uuid
+from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import PurePath
 
 from fastapi import HTTPException, UploadFile, status
+from sqlalchemy.orm import Session
 
 from app.config import get_settings
 from app.document_links import storage_unavailable
 from app.errors import field_error
+from app.models import GraduateDocument, MentorDocument
 from app.storage import Storage, StorageError, StorageUnavailableError
 
 # File signatures ("magic bytes") of the accepted document formats.
@@ -60,3 +63,14 @@ def store_document(file: CheckedFile, folder: str, document_id: uuid.UUID, stora
     except StorageError:
         raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail="Could not store the file")
     return key
+
+
+def delete_documents(documents: Sequence[MentorDocument | GraduateDocument], db: Session, storage: Storage) -> None:
+    """Delete files first: if the storage fails, the records stay and the user can try again."""
+    try:
+        for document in documents:
+            storage.delete(document.storage_key)
+    except StorageError:
+        raise storage_unavailable()
+    for document in documents:
+        db.delete(document)

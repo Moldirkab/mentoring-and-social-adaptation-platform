@@ -3,7 +3,7 @@
 import re
 import uuid
 from datetime import date, datetime
-from typing import Annotated
+from typing import Annotated, Literal, Self
 
 from fastapi import UploadFile
 from pydantic import BaseModel, ConfigDict, EmailStr, Field, ValidationInfo, field_validator
@@ -13,6 +13,8 @@ from app.models import (
     ConsentRelationship,
     DocumentOwner,
     DocumentType,
+    GraduateApplication,
+    GraduateDocumentType,
     MaritalStatus,
     MeetingFormat,
     OrganisationType,
@@ -23,6 +25,7 @@ MIN_MENTOR_AGE = 18
 # Mentoring of children in institutions is allowed from 10 until 18 (Order No. 97).
 MIN_CHILD_AGE = 10
 ADULT_AGE = 18
+MAX_GRADUATE_AGE = 23
 MAX_AGE = 100
 PASSWORD_MIN_LENGTH = 8
 PASSWORD_MAX_LENGTH = 128
@@ -170,8 +173,10 @@ class MentorAnswers(BaseModel):
         return cleaned
 
 
-class MentorRegistrationRequest(MentorAnswers):
-    """The answers together with the new account and the consent."""
+class NewAccount(BaseModel):
+    """Account fields of people who register themselves."""
+
+    model_config = ConfigDict(str_strip_whitespace=True, extra="forbid")
 
     email: EmailStr
     password: str = Field(min_length=PASSWORD_MIN_LENGTH, max_length=PASSWORD_MAX_LENGTH)
@@ -193,6 +198,10 @@ class MentorRegistrationRequest(MentorAnswers):
         if not value:
             raise ValueError("Consent to the processing of personal data is required")
         return value
+
+
+class MentorRegistrationRequest(NewAccount, MentorAnswers):
+    """The answers together with the new account and the consent."""
 
 
 class MentorRegistrationResponse(BaseModel):
@@ -423,6 +432,146 @@ class MenteeOut(MenteeSummary):
 
 class MenteeWithPassword(TemporaryPassword):
     mentee: MenteeOut
+
+
+class GraduateAnswers(BaseModel):
+    """Can be changed in a draft and after a rejection."""
+
+    model_config = ConfigDict(str_strip_whitespace=True, extra="forbid")
+
+    first_name: ShortText
+    last_name: ShortText
+    patronymic: str | None = Field(default=None, max_length=100)
+    birth_date: date = Field(description=f"From {ADULT_AGE} to {MAX_GRADUATE_AGE} years old")
+    phone: str = Field(description="Kazakhstan mobile number, e.g. +77011234567")
+    city: ShortText
+    institution_name: str = Field(min_length=1, max_length=200, description="Orphanage or boarding school")
+    graduation_year: int = Field(description="The year when the graduate left the institution")
+
+    @field_validator("patronymic")
+    @classmethod
+    def empty_to_none(cls, value: str | None) -> str | None:
+        return value or None
+
+    @field_validator("birth_date")
+    @classmethod
+    def graduate_age(cls, value: date) -> date:
+        age = age_on(value, date.today())
+        if age < ADULT_AGE:
+            raise ValueError(
+                f"You must be at least {ADULT_AGE} to register yourself. "
+                "Staff of your orphanage or boarding school can register you"
+            )
+        if age > MAX_GRADUATE_AGE:
+            raise ValueError(f"The programme is for graduates from {ADULT_AGE} to {MAX_GRADUATE_AGE} years old")
+        return value
+
+    @field_validator("phone")
+    @classmethod
+    def kazakhstan_phone(cls, value: str) -> str:
+        return normalise_phone(value)
+
+    @field_validator("graduation_year")
+    @classmethod
+    def possible_year(cls, value: int, info: ValidationInfo) -> int:
+        if value > date.today().year:
+            raise ValueError("The graduation year cannot be in the future")
+        if "birth_date" in info.data and value <= info.data["birth_date"].year:
+            raise ValueError("The graduation year must be after the birth year")
+        return value
+
+
+class GraduateRegistrationRequest(NewAccount, GraduateAnswers):
+    """The answers together with the new account and the consent."""
+
+
+class GraduateRegistrationResponse(MentorRegistrationResponse):
+    pass
+
+
+class GraduateDocumentOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: uuid.UUID
+    document_type: GraduateDocumentType
+    original_filename: str
+    content_type: str
+    size_bytes: int
+    uploaded_at: datetime
+
+
+class GraduateApplicationSummary(BaseModel):
+    application_id: uuid.UUID
+    graduate_id: uuid.UUID
+    first_name: str
+    last_name: str
+    city: str | None
+    institution_name: str
+    graduation_year: int
+    status: ApplicationStatus
+    submitted_at: datetime | None
+
+    @classmethod
+    def from_application(cls, application: GraduateApplication) -> Self:
+        return cls(**cls._values(application))
+
+    @staticmethod
+    def _values(application: GraduateApplication) -> dict:
+        user = application.graduate
+        return {
+            "application_id": application.id,
+            "graduate_id": user.id,
+            "first_name": user.first_name,
+            "last_name": user.last_name,
+            "city": user.city,
+            "institution_name": application.institution_name,
+            "graduation_year": application.graduation_year,
+            "status": application.status,
+            "submitted_at": application.submitted_at,
+        }
+
+
+class GraduateApplicationOut(GraduateApplicationSummary):
+    """The whole application, for the graduate and for coordinators."""
+
+    email: str
+    role: Role
+    patronymic: str | None
+    birth_date: date
+    phone: str | None
+    consent_given_at: datetime
+    reviewed_at: datetime | None
+    review_comment: str | None = Field(description="Comment on the last decision, e.g. why it was rejected")
+    documents: list[GraduateDocumentOut]
+
+    @staticmethod
+    def _values(application: GraduateApplication) -> dict:
+        user = application.graduate
+        return GraduateApplicationSummary._values(application) | {
+            "email": user.email,
+            "role": user.role,
+            "patronymic": user.patronymic,
+            "birth_date": user.birth_date,
+            "phone": user.phone,
+            "consent_given_at": application.consent_given_at,
+            "reviewed_at": application.reviewed_at,
+            "review_comment": application.review_comment,
+            "documents": [GraduateDocumentOut.model_validate(d) for d in application.documents],
+        }
+
+
+class GraduateDecision(BaseModel):
+    model_config = ConfigDict(str_strip_whitespace=True, extra="forbid")
+
+    decision: Literal["APPROVED", "REJECTED"]
+    comment: str | None = Field(default=None, max_length=1000, validate_default=True)
+
+    @field_validator("comment")
+    @classmethod
+    def rejection_needs_a_comment(cls, value: str | None, info: ValidationInfo) -> str | None:
+        if not value and info.data.get("decision") == "REJECTED":
+            raise ValueError("Explain why the application is rejected")
+        return value or None
 
 
 class DocumentOut(BaseModel):

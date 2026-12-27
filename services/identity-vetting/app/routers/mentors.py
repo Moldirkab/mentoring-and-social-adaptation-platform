@@ -9,7 +9,7 @@ from sqlalchemy.orm import Session
 
 from app.db import get_db
 from app.dependencies import require_roles
-from app.document_links import Disposition, create_link, storage_unavailable
+from app.document_links import Disposition, create_link
 from app.errors import field_error
 from app.models import (
     ApplicationStatus,
@@ -33,8 +33,8 @@ from app.schemas import (
     MentorRegistrationResponse,
 )
 from app.security import hash_password
-from app.storage import Storage, StorageError, get_storage
-from app.uploads import read_document, store_document
+from app.storage import Storage, get_storage
+from app.uploads import delete_documents, read_document, store_document
 
 router = APIRouter(prefix="/api/v1/mentors", tags=["mentors"])
 
@@ -83,17 +83,6 @@ def _missing_documents(application: MentorApplication, profile: MentorProfile) -
     uploaded = {d.document_type for d in application.documents}
     required = required_documents(profile.marital_status, profile.separated_from_spouse)
     return [t for t in required if t not in uploaded]
-
-
-def _delete_documents(documents: list[MentorDocument], db: Session, storage: Storage) -> None:
-    """Delete files first: if the storage fails, the records stay and the user can try again."""
-    try:
-        for document in documents:
-            storage.delete(document.storage_key)
-    except StorageError:
-        raise storage_unavailable()
-    for document in documents:
-        db.delete(document)
 
 
 @router.post(
@@ -227,7 +216,7 @@ def update_my_draft(
     """
     application = _lock_own_draft(user, db)
     if body.marital_status != MaritalStatus.MARRIED:
-        _delete_documents([d for d in application.documents if d.owner == DocumentOwner.SPOUSE], db, storage)
+        delete_documents([d for d in application.documents if d.owner == DocumentOwner.SPOUSE], db, storage)
 
     for field, value in body.model_dump().items():
         target = user if field in _USER_FIELDS else user.mentor_profile
@@ -378,5 +367,5 @@ def delete_my_document(
     document = db.get(MentorDocument, document_id)
     if document is None or document.application_id != application.id:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Document not found")
-    _delete_documents([document], db, storage)
+    delete_documents([document], db, storage)
     db.commit()

@@ -29,6 +29,7 @@ def _enum(enum_cls: type[enum.Enum], name: str, length: int = 32) -> Enum:
 class Role(str, enum.Enum):
     MENTEE_MINOR = "MENTEE_MINOR"
     MENTEE_GRADUATE = "MENTEE_GRADUATE"
+    GRADUATE_CANDIDATE = "GRADUATE_CANDIDATE"  # becomes MENTEE_GRADUATE after approval
     MENTOR_CANDIDATE = "MENTOR_CANDIDATE"
     MENTOR = "MENTOR"
     NGO_COORDINATOR = "NGO_COORDINATOR"
@@ -166,6 +167,9 @@ class User(Base):
     mentee_consent: Mapped["MenteeConsent | None"] = relationship(
         back_populates="mentee", foreign_keys="MenteeConsent.mentee_id"
     )
+    graduate_application: Mapped["GraduateApplication | None"] = relationship(
+        back_populates="graduate", foreign_keys="GraduateApplication.graduate_id"
+    )
 
 
 class MentorProfile(Base):
@@ -295,3 +299,57 @@ class AuditRecord(Base):
     action: Mapped[AuditAction] = mapped_column(_enum(AuditAction, "audit_action"))
     mentee_id: Mapped[uuid.UUID] = mapped_column(Uuid, index=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class GraduateDocumentType(str, enum.Enum):
+    """Proof that a graduate lived or studied in an institution. One of them is enough."""
+
+    INSTITUTION_CERTIFICATE = "INSTITUTION_CERTIFICATE"
+    GUARDIANSHIP_DOCUMENT = "GUARDIANSHIP_DOCUMENT"
+    SCHOOL_LEAVING_CERTIFICATE = "SCHOOL_LEAVING_CERTIFICATE"
+
+
+class GraduateApplication(Base):
+    __tablename__ = "graduate_applications"
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    graduate_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("users.id", ondelete="CASCADE"), unique=True)
+    status: Mapped[ApplicationStatus] = mapped_column(
+        _enum(ApplicationStatus, "application_status"), default=ApplicationStatus.DRAFT, index=True
+    )
+    # Typed by the graduate: many institutions are not registered on the platform.
+    institution_name: Mapped[str] = mapped_column(String(200))
+    graduation_year: Mapped[int] = mapped_column(Integer)
+    consent_given_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    consent_version: Mapped[str] = mapped_column(String(20))
+    submitted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # The last decision. A new decision after a corrected application replaces it.
+    reviewed_by_id: Mapped[uuid.UUID | None] = mapped_column(Uuid, ForeignKey("users.id"))
+    reviewed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    review_comment: Mapped[str | None] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow)
+
+    graduate: Mapped[User] = relationship(back_populates="graduate_application", foreign_keys=[graduate_id])
+    documents: Mapped[list["GraduateDocument"]] = relationship(
+        back_populates="application", order_by="GraduateDocument.uploaded_at"
+    )
+
+
+class GraduateDocument(Base):
+    __tablename__ = "graduate_documents"
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    application_id: Mapped[uuid.UUID] = mapped_column(
+        Uuid, ForeignKey("graduate_applications.id", ondelete="CASCADE"), index=True
+    )
+    document_type: Mapped[GraduateDocumentType] = mapped_column(
+        _enum(GraduateDocumentType, "graduate_document_type", length=64)
+    )
+    original_filename: Mapped[str] = mapped_column(String(255))
+    content_type: Mapped[str] = mapped_column(String(100))
+    size_bytes: Mapped[int] = mapped_column(Integer)
+    storage_key: Mapped[str] = mapped_column(String(255), unique=True)
+    uploaded_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+    application: Mapped[GraduateApplication] = relationship(back_populates="documents")
