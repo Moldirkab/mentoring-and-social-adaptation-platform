@@ -11,7 +11,7 @@ from sqlalchemy.orm import Session
 from app.config import get_settings
 from app.db import get_db
 from app.errors import http_exception_handler, validation_exception_handler
-from app.routers import admin, auth, coordinator, mentors, users
+from app.routers import admin, auth, coordinator, mentees, mentors, users
 from app.storage import MinioStorage, StorageError, get_storage
 
 logger = logging.getLogger("uvicorn.error")
@@ -45,7 +45,7 @@ app = FastAPI(
 app.add_middleware(
     CORSMiddleware,
     allow_origins=get_settings().allowed_origins,
-    allow_methods=["GET", "POST", "PUT", "DELETE"],
+    allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE"],
     allow_headers=["Authorization", "Content-Type"],
 )
 
@@ -56,6 +56,7 @@ app.include_router(auth.router)
 app.include_router(mentors.router)
 app.include_router(coordinator.router)
 app.include_router(admin.router)
+app.include_router(mentees.router)
 app.include_router(users.router)
 
 

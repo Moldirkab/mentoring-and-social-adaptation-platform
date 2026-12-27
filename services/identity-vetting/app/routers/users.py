@@ -5,9 +5,10 @@ import uuid
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
 
+from app import audit
 from app.db import get_db
 from app.dependencies import get_current_user
-from app.models import MENTOR_ROLES, ApplicationStatus, Role, User
+from app.models import MENTOR_ROLES, ApplicationStatus, AuditAction, Role, User
 from app.schemas import UserOut
 
 router = APIRouter(prefix="/api/v1/users", tags=["users"])
@@ -53,4 +54,7 @@ def get_user(user_id: uuid.UUID, current: User = Depends(get_current_user), db: 
         and target.mentor_application.status == ApplicationStatus.DRAFT
     ):
         raise _forbidden
+    if target.role == Role.MENTEE_MINOR:
+        audit.record(db, current, AuditAction.MENTEE_VIEWED, target.id)
+        db.commit()
     return UserOut.model_validate(target)

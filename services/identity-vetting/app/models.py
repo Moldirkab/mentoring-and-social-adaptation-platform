@@ -4,7 +4,7 @@ import enum
 import uuid
 from datetime import date, datetime, timezone
 
-from sqlalchemy import JSON, Boolean, Date, DateTime, Enum, ForeignKey, Integer, String, Text, Uuid, false
+from sqlalchemy import JSON, Boolean, CheckConstraint, Date, DateTime, Enum, ForeignKey, Integer, String, Text, Uuid, false
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db import Base
@@ -137,9 +137,12 @@ class Organisation(Base):
 
 class User(Base):
     __tablename__ = "users"
+    __table_args__ = (CheckConstraint("email IS NOT NULL OR username IS NOT NULL", name="user_has_login"),)
 
     id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
-    email: Mapped[str] = mapped_column(String(254), unique=True, index=True)
+    # Only children registered by their institution can have no email; they sign in with the username.
+    email: Mapped[str | None] = mapped_column(String(254), unique=True, index=True)
+    username: Mapped[str | None] = mapped_column(String(30), unique=True, index=True)
     password_hash: Mapped[str] = mapped_column(String(255))
     role: Mapped[Role] = mapped_column(_enum(Role, "user_role"))
     organisation_id: Mapped[uuid.UUID | None] = mapped_column(
@@ -160,6 +163,9 @@ class User(Base):
     organisation: Mapped[Organisation | None] = relationship()
     mentor_profile: Mapped["MentorProfile | None"] = relationship(back_populates="user")
     mentor_application: Mapped["MentorApplication | None"] = relationship(back_populates="mentor")
+    mentee_consent: Mapped["MenteeConsent | None"] = relationship(
+        back_populates="mentee", foreign_keys="MenteeConsent.mentee_id"
+    )
 
 
 class MentorProfile(Base):
@@ -229,3 +235,63 @@ class MentorDocument(Base):
     @property
     def owner(self) -> DocumentOwner:
         return self.document_type.owner
+
+
+class ConsentRelationship(str, enum.Enum):
+    """The child's legal representative who gave the consent."""
+
+    INSTITUTION_HEAD = "INSTITUTION_HEAD"
+    PARENT = "PARENT"
+    GUARDIAN = "GUARDIAN"
+
+
+class MenteeConsent(Base):
+    """Consent of a child's legal representative to the processing of the child's personal data.
+
+    The evidence is the reference number of the signed document, its scan, or both.
+    """
+
+    __tablename__ = "mentee_consents"
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    mentee_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("users.id", ondelete="CASCADE"), unique=True)
+    given_by: Mapped[str] = mapped_column(String(200))
+    relationship_to_child: Mapped[ConsentRelationship] = mapped_column(
+        _enum(ConsentRelationship, "consent_relationship")
+    )
+    given_on: Mapped[date] = mapped_column(Date)
+    reference_number: Mapped[str | None] = mapped_column(String(100))
+    original_filename: Mapped[str | None] = mapped_column(String(255))
+    content_type: Mapped[str | None] = mapped_column(String(100))
+    size_bytes: Mapped[int | None] = mapped_column(Integer)
+    storage_key: Mapped[str | None] = mapped_column(String(255), unique=True)
+    recorded_by_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("users.id"))
+    recorded_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+    mentee: Mapped[User] = relationship(back_populates="mentee_consent", foreign_keys=[mentee_id])
+
+    @property
+    def has_scan(self) -> bool:
+        return self.storage_key is not None
+
+
+class AuditAction(str, enum.Enum):
+    MENTEE_CREATED = "MENTEE_CREATED"
+    MENTEE_VIEWED = "MENTEE_VIEWED"
+    MENTEE_SUSPENDED = "MENTEE_SUSPENDED"
+    MENTEE_REACTIVATED = "MENTEE_REACTIVATED"
+    MENTEE_PASSWORD_RESET = "MENTEE_PASSWORD_RESET"
+    CONSENT_SCAN_OPENED = "CONSENT_SCAN_OPENED"
+
+
+class AuditRecord(Base):
+    """Who did what with a child's data, and when (NFR-02)."""
+
+    __tablename__ = "audit_log"
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    # Not foreign keys: a record must stay even if one of the accounts is deleted.
+    actor_id: Mapped[uuid.UUID] = mapped_column(Uuid)
+    action: Mapped[AuditAction] = mapped_column(_enum(AuditAction, "audit_action"))
+    mentee_id: Mapped[uuid.UUID] = mapped_column(Uuid, index=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)

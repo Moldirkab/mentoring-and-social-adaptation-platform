@@ -5,16 +5,31 @@ import uuid
 from datetime import date, datetime
 from typing import Annotated
 
+from fastapi import UploadFile
 from pydantic import BaseModel, ConfigDict, EmailStr, Field, ValidationInfo, field_validator
 
-from app.models import ApplicationStatus, DocumentOwner, DocumentType, MaritalStatus, MeetingFormat, OrganisationType, Role
+from app.models import (
+    ApplicationStatus,
+    ConsentRelationship,
+    DocumentOwner,
+    DocumentType,
+    MaritalStatus,
+    MeetingFormat,
+    OrganisationType,
+    Role,
+)
 
 MIN_MENTOR_AGE = 18
+# Mentoring of children in institutions is allowed from 10 until 18 (Order No. 97).
+MIN_CHILD_AGE = 10
+ADULT_AGE = 18
 MAX_AGE = 100
 PASSWORD_MIN_LENGTH = 8
 PASSWORD_MAX_LENGTH = 128
 ADMIN_PASSWORD_MIN_LENGTH = 12
 _PHONE_RE = re.compile(r"^\+7\d{10}$")
+# Starts with a letter, so an IIN or a phone number cannot be used. No "@", so it never looks like an email.
+_USERNAME_RE = re.compile(r"^[a-z][a-z0-9._-]{2,29}$")
 
 
 def age_on(birth_date: date, today: date) -> int:
@@ -28,6 +43,15 @@ def check_password_strength(value: str) -> str:
     if not re.search(r"[A-Za-z]", value) or not re.search(r"\d", value):
         raise ValueError("Password must contain at least one letter and one digit")
     return value
+
+
+def normalise_phone(value: str) -> str:
+    digits = re.sub(r"[\s\-()]", "", value)
+    if digits.startswith("8") and len(digits) == 11:
+        digits = "+7" + digits[1:]
+    if not _PHONE_RE.match(digits):
+        raise ValueError("Phone must be a Kazakhstan number in the format +7XXXXXXXXXX")
+    return digits
 
 
 ShortText = Annotated[str, Field(min_length=1, max_length=100)]
@@ -108,12 +132,7 @@ class MentorAnswers(BaseModel):
     @field_validator("phone")
     @classmethod
     def kazakhstan_phone(cls, value: str) -> str:
-        digits = re.sub(r"[\s\-()]", "", value)
-        if digits.startswith("8") and len(digits) == 11:
-            digits = "+7" + digits[1:]
-        if not _PHONE_RE.match(digits):
-            raise ValueError("Phone must be a Kazakhstan number in the format +7XXXXXXXXXX")
-        return digits
+        return normalise_phone(value)
 
     @field_validator("is_citizen_kz")
     @classmethod
@@ -187,7 +206,7 @@ class MentorRegistrationResponse(BaseModel):
 class LoginRequest(BaseModel):
     model_config = ConfigDict(str_strip_whitespace=True)
 
-    email: str = Field(min_length=1, max_length=254)
+    email: str = Field(min_length=1, max_length=254, description="The email, or the username of a child")
     password: str = Field(min_length=1, max_length=PASSWORD_MAX_LENGTH)
 
 
@@ -293,6 +312,119 @@ class OrphanageStaffWithPassword(TemporaryPassword):
     staff: OrphanageStaffOut
 
 
+class MenteeCreate(BaseModel):
+    """Form fields. There is no role, institution or password field: the server sets them."""
+
+    model_config = ConfigDict(str_strip_whitespace=True, extra="forbid")
+
+    first_name: ShortText
+    last_name: ShortText
+    patronymic: str | None = Field(default=None, max_length=100)
+    birth_date: date = Field(description="The child must be from 10 to 17 years old")
+    username: str = Field(
+        description="Used to sign in. 3-30 characters: Latin letters, digits, dot, dash or underscore, "
+        "starting with a letter"
+    )
+    email: EmailStr | None = None
+    phone: str | None = Field(default=None, description="Kazakhstan mobile number, e.g. +77011234567")
+
+    consent_given_by: str = Field(min_length=1, max_length=200, description="Full name of the legal representative")
+    consent_relationship: ConsentRelationship
+    consent_date: date
+    consent_reference_number: str | None = Field(
+        default=None, max_length=100, description="Number of the signed document. Required if there is no scan"
+    )
+    consent_scan: UploadFile | None = Field(
+        default=None, description="PDF, JPG or PNG. Required if there is no reference number", validate_default=True
+    )
+
+    # Forms send empty fields as empty strings.
+    @field_validator("patronymic", "email", "phone", "consent_reference_number", "consent_scan", mode="before")
+    @classmethod
+    def empty_to_none(cls, value: object) -> object:
+        return None if isinstance(value, str) and not value.strip() else value
+
+    @field_validator("birth_date")
+    @classmethod
+    def child_age(cls, value: date) -> date:
+        if not MIN_CHILD_AGE <= age_on(value, date.today()) < ADULT_AGE:
+            raise ValueError(f"The child must be from {MIN_CHILD_AGE} to {ADULT_AGE - 1} years old")
+        return value
+
+    @field_validator("username")
+    @classmethod
+    def valid_username(cls, value: str) -> str:
+        value = value.lower()
+        if not _USERNAME_RE.match(value):
+            raise ValueError(
+                "Username must have 3-30 characters: Latin letters, digits, dot, dash or underscore, "
+                "starting with a letter"
+            )
+        return value
+
+    @field_validator("email")
+    @classmethod
+    def normalise_email(cls, value: str | None) -> str | None:
+        return value.lower() if value else None
+
+    @field_validator("phone")
+    @classmethod
+    def kazakhstan_phone(cls, value: str | None) -> str | None:
+        return normalise_phone(value) if value else None
+
+    @field_validator("consent_date")
+    @classmethod
+    def consent_not_in_future(cls, value: date) -> date:
+        if value > date.today():
+            raise ValueError("The consent date cannot be in the future")
+        return value
+
+    @field_validator("consent_scan")
+    @classmethod
+    def consent_evidence(cls, value: UploadFile | None, info: ValidationInfo) -> UploadFile | None:
+        # The key is missing if the reference number itself is invalid; that error is enough.
+        if value is None and info.data.get("consent_reference_number", "invalid") is None:
+            raise ValueError("Add a scan of the consent or its reference number")
+        return value
+
+
+class MenteeSummary(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: uuid.UUID
+    username: str
+    first_name: str
+    last_name: str
+    patronymic: str | None
+    is_active: bool
+    must_change_password: bool = Field(description="True until the child replaces the temporary password")
+    created_at: datetime
+
+
+class MenteeConsentOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    given_by: str
+    relationship_to_child: ConsentRelationship
+    given_on: date
+    reference_number: str | None
+    has_scan: bool
+    recorded_by_id: uuid.UUID
+    recorded_at: datetime
+
+
+class MenteeOut(MenteeSummary):
+    email: str | None
+    birth_date: date
+    phone: str | None
+    organisation: OrganisationOut
+    consent: MenteeConsentOut = Field(validation_alias="mentee_consent")
+
+
+class MenteeWithPassword(TemporaryPassword):
+    mentee: MenteeOut
+
+
 class DocumentOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
@@ -357,7 +489,8 @@ class UserOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
     id: uuid.UUID
-    email: str
+    email: str | None
+    username: str | None
     role: Role
     first_name: str
     last_name: str
