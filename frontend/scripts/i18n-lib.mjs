@@ -37,6 +37,7 @@ export function dynamicKeys() {
   add('role', enumValues('ROLES'));
   add('organisationType', enumValues('ORGANISATION_TYPES', 'adminApi.ts'));
   add('organisationTab', ['ALL', ...enumValues('ORGANISATION_TYPES', 'adminApi.ts')]);
+  add('consentRelationship', enumValues('CONSENT_RELATIONSHIPS', 'childApi.ts'));
   add('city', enumValues('CITIES'));
   add('interest', enumValues('INTERESTS'));
   add('dayPart', enumValues('DAY_PARTS'));

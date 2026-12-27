@@ -35,7 +35,7 @@ export const STEP_FIELDS: (keyof MentorForm)[][] = [
   ['motivation', 'experience', 'education', 'interests', 'meetingFormat', 'availability'],
 ];
 
-function ageOn(birthDate: string, today = new Date()): number {
+export function ageOn(birthDate: string, today = new Date()): number {
   const b = new Date(birthDate);
   const m = today.getMonth() - b.getMonth();
   const hadBirthday = m > 0 || (m === 0 && today.getDate() >= b.getDate());

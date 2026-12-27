@@ -59,7 +59,7 @@ export function CoordinatorDialog({ ngos, organisationId = '', onCreated, onClos
     }
   };
 
-  if (created) return <PasswordDialog title={t('admin.coordinatorCreated')} email={created.coordinator.email} password={created} onClose={onClose} />;
+  if (created) return <PasswordDialog title={t('admin.coordinatorCreated')} login={created.coordinator.email} password={created} onClose={onClose} />;
 
   const text = (name: Exclude<keyof Fields, 'organisation_id'>, label: MessageKey, required = true) => (
     <TextField
