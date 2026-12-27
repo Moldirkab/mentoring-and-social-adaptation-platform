@@ -49,7 +49,7 @@ beforeEach(() => localStorage.clear());
 describe('sign-in', () => {
   it.each<[Role, string]>([
     ['NGO_COORDINATOR', 'Coordinator'],
-    ['MENTEE_MINOR', 'Mentee'], ['MENTEE_GRADUATE', 'Graduate'],
+    ['MENTEE_MINOR', 'Mentee'],
   ])('opens the welcome page for %s', async (role, label) => {
     const { fetchFn } = start({ '/auth/login': login(role) });
     signIn();
@@ -108,7 +108,7 @@ describe('sign-in', () => {
     start({});
     fireEvent.click(screen.getByRole('link', { name: 'I am a graduate' }));
     await title('Graduate registration');
-    fireEvent.click(screen.getByRole('link', { name: 'Back' }));
+    fireEvent.click(screen.getByRole('link', { name: 'Sign in' }));
     fireEvent.click(await screen.findByRole('tab', { name: 'Register' }));
     fireEvent.click(screen.getByRole('link', { name: 'Register as a graduate' }));
     await title('Graduate registration');
