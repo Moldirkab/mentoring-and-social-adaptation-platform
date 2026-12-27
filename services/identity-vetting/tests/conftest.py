@@ -32,6 +32,9 @@ from app.storage import LocalStorage, get_storage  # noqa: E402
 
 TEST_PASSWORD = "TestPass123"  # fake password for all test accounts
 
+# Mentor applications that the applicant cannot change. A rejected one can be corrected.
+LOCKED = [ApplicationStatus.PENDING, ApplicationStatus.APPROVED, ApplicationStatus.SUSPENDED]
+
 PDF_BYTES = b"%PDF-1.4\n% fake test document\n%%EOF\n"
 JPG_BYTES = b"\xff\xd8\xff\xe0" + b"\x00" * 64
 PNG_BYTES = b"\x89PNG\r\n\x1a\n" + b"\x00" * 64

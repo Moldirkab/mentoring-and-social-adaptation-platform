@@ -9,6 +9,7 @@ from sqlalchemy.orm import Session, contains_eager
 from app.db import get_db
 from app.dependencies import require_roles
 from app.document_links import Disposition, create_link
+from app.errors import field_error
 from app.models import (
     ApplicationStatus,
     GraduateApplication,
@@ -27,6 +28,9 @@ from app.schemas import (
     GraduateApplicationOut,
     GraduateApplicationSummary,
     GraduateDecision,
+    MentorDecision,
+    MentorMeResponse,
+    missing_documents,
 )
 from app.storage import Storage, get_storage
 
@@ -61,7 +65,7 @@ def list_mentor_applications(
         .join(User, User.id == MentorApplication.mentor_id)
         .join(MentorProfile, MentorProfile.user_id == User.id)
         .where(MentorApplication.status != ApplicationStatus.DRAFT)
-        .order_by(MentorApplication.created_at)
+        .order_by(MentorApplication.submitted_at, MentorApplication.id)
     )
     if status_filter is not None:
         query = query.where(MentorApplication.status == status_filter)
@@ -83,12 +87,63 @@ def list_mentor_applications(
     ]
 
 
-def _get_submitted_application(application_id: uuid.UUID, db: Session) -> MentorApplication:
+def _get_submitted_application(application_id: uuid.UUID, db: Session, lock: bool = False) -> MentorApplication:
     """A draft returns the same 404 as an unknown ID, so coordinators cannot tell that it exists."""
-    application = db.get(MentorApplication, application_id)
+    application = db.get(MentorApplication, application_id, with_for_update=lock)
     if application is None or application.status == ApplicationStatus.DRAFT:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Mentor application not found")
     return application
+
+
+@router.get(
+    "/mentor-applications/{application_id}",
+    response_model=MentorMeResponse,
+    summary="Get a mentor's application and its documents",
+    responses={404: {"description": "Application not found"}},
+)
+def get_mentor_application(
+    application_id: uuid.UUID, coordinator: User = Depends(coordinator_only), db: Session = Depends(get_db)
+) -> MentorMeResponse:
+    return MentorMeResponse.from_application(_get_submitted_application(application_id, db))
+
+
+@router.post(
+    "/mentor-applications/{application_id}/decision",
+    response_model=MentorMeResponse,
+    summary="Approve or reject a mentor's application",
+    responses={
+        404: {"description": "Application not found"},
+        409: {"description": "The application is not waiting for a decision"},
+        422: {"description": "The comment is missing, or a required document is missing for an approval"},
+    },
+)
+def decide_mentor_application(
+    application_id: uuid.UUID,
+    body: MentorDecision,
+    coordinator: User = Depends(coordinator_only),
+    db: Session = Depends(get_db),
+) -> MentorMeResponse:
+    """`APPROVED` changes the role to `MENTOR`. The mentor does not join any organisation.
+
+    After `REJECTED` the applicant sees the comment, can correct the application and submit it again.
+    """
+    # The lock lets only one of two coordinators decide.
+    application = _get_submitted_application(application_id, db, lock=True)
+    if application.status != ApplicationStatus.PENDING:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT, detail="The application is not waiting for a decision"
+        )
+    # Possible only for applications submitted before drafts existed.
+    if body.decision == "APPROVED" and missing_documents(application):
+        raise field_error("decision", "Required documents are missing")
+    application.status = ApplicationStatus(body.decision)
+    application.review_comment = body.comment
+    application.reviewed_by_id = coordinator.id
+    application.reviewed_at = utcnow()
+    if application.status == ApplicationStatus.APPROVED:
+        application.mentor.role = Role.MENTOR
+    db.commit()
+    return MentorMeResponse.from_application(application)
 
 
 @router.get(

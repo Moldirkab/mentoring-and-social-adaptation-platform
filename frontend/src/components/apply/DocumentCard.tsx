@@ -70,6 +70,47 @@ interface Props<D extends UploadedDocument> {
   onStale: (error: unknown) => void;
 }
 
+export function useFileSize() {
+  const { t, formatNumber } = useI18n();
+  return (bytes: number) => t('documents.size', { size: formatNumber(Math.max(bytes / 1024 / 1024, 0.01), { maximumFractionDigits: 2 }) });
+}
+
+/** Opens or saves a private file through a temporary link, and explains what went wrong. */
+export function useDocumentLinks<D extends { id: string }>(getLink: (id: string, disposition: 'inline' | 'attachment') => Promise<string>, onStale: (error: unknown) => void) {
+  const [error, setError] = useState<{ key: MessageKey; download?: D } | null>(null);
+
+  const view = async (doc: D) => {
+    setError(null);
+    // The tab is opened before the request, otherwise browsers block it as a pop-up.
+    const tab = window.open('', '_blank');
+    if (!tab) {
+      setError({ key: 'documents.tabBlocked', download: doc });
+      return;
+    }
+    try {
+      const url = await getLink(doc.id, 'inline');
+      tab.opener = null;
+      tab.location.href = url;
+    } catch (e) {
+      tab.close();
+      if (isStale(e)) onStale(e);
+      else setError({ key: 'documents.viewFailed', download: doc });
+    }
+  };
+
+  const download = async (doc: D) => {
+    setError(null);
+    try {
+      downloadFrom(await getLink(doc.id, 'attachment'));
+    } catch (e) {
+      if (isStale(e)) onStale(e);
+      else setError({ key: 'documents.downloadFailed' });
+    }
+  };
+
+  return { error, setError, view, download };
+}
+
 const isStale = (e: unknown) => ['session_expired', 'conflict'].includes(errorCode(e));
 
 /** One document of the application: its file with actions, or an upload area. */
@@ -77,7 +118,7 @@ export function DocumentCard<D extends UploadedDocument>({ api, type, documents,
   const { t, formatNumber } = useI18n();
   // The file stays in memory only until it is uploaded.
   const [selected, setSelected] = useState<Selected<D> | null>(null);
-  const [error, setError] = useState<{ key: MessageKey; download?: D } | null>(null);
+  const { error, setError, view, download } = useDocumentLinks<D>((id, disposition) => api.getDocumentLink(id, disposition), onStale);
   const [removing, setRemoving] = useState<D | null>(null);
   const [busy, setBusy] = useState(false);
   const input = useRef<HTMLInputElement>(null);
@@ -86,7 +127,7 @@ export function DocumentCard<D extends UploadedDocument>({ api, type, documents,
   const name = t(`document.${type}` as MessageKey);
   const uploading = !!selected && !selected.error;
   const locked = busy || uploading;
-  const size = (bytes: number) => t('documents.size', { size: formatNumber(Math.max(bytes / 1024 / 1024, 0.01), { maximumFractionDigits: 2 }) });
+  const size = useFileSize();
 
   // The button that had the focus can disappear after an action.
   const keepFocus = () => requestAnimationFrame(() => {
@@ -164,35 +205,6 @@ export function DocumentCard<D extends UploadedDocument>({ api, type, documents,
     });
     setBusy(false);
     setRemoving(null);
-  };
-
-  const view = async (doc: D) => {
-    setError(null);
-    // The tab is opened before the request, otherwise browsers block it as a pop-up.
-    const tab = window.open('', '_blank');
-    if (!tab) {
-      setError({ key: 'documents.tabBlocked', download: doc });
-      return;
-    }
-    try {
-      const url = await api.getDocumentLink(doc.id, 'inline');
-      tab.opener = null;
-      tab.location.href = url;
-    } catch (e) {
-      tab.close();
-      if (isStale(e)) onStale(e);
-      else setError({ key: 'documents.viewFailed', download: doc });
-    }
-  };
-
-  const download = async (doc: D) => {
-    setError(null);
-    try {
-      downloadFrom(await api.getDocumentLink(doc.id, 'attachment'));
-    } catch (e) {
-      if (isStale(e)) onStale(e);
-      else setError({ key: 'documents.downloadFailed' });
-    }
   };
 
   const drop = (e: DragEvent) => {

@@ -81,11 +81,16 @@ export function ApplyPage() {
 
   /** Continues a draft, or shows the status of a submitted application. */
   const openApplication = (application: MentorMe, submittedNow = false) => {
-    const keepAnswers = interrupted.current && me?.user_id === application.user_id;
+    const keepAnswers = interrupted.current && me?.user_id === application.user_id && me.status === application.status;
     interrupted.current = false;
     setMe(application);
     setNotice(null);
     setJustSubmitted(submittedNow);
+    // A rejected application is shown as a form only while it is being corrected.
+    if (keepAnswers && (application.status === 'DRAFT' || application.status === 'REJECTED') && form.email) {
+      setView('form');
+      return;
+    }
     if (application.status !== 'DRAFT') {
       setForm(EMPTY_FORM);
       setView('submitted');
@@ -93,7 +98,6 @@ export function ApplyPage() {
       return;
     }
     setView('form');
-    if (keepAnswers) return;
     setForm(fromMe(application));
     goTo(application.missing_documents.length ? DOCUMENTS_STEP : REVIEW_STEP);
   };
@@ -233,6 +237,12 @@ export function ApplyPage() {
     openSignIn(null);
   };
 
+  const correct = () => {
+    setForm(fromMe(me!));
+    setView('form');
+    goTo(0);
+  };
+
   const startNew = () => {
     api.signOut();
     interrupted.current = false;
@@ -270,7 +280,7 @@ export function ApplyPage() {
       {view === 'signIn' && <ApplicantSignIn email={form.email} notice={notice} load={() => api.getMe()} errorKey={mentorErrorKey} onSignedIn={(application) => openApplication(application)} onBack={startNew} />}
 
       {view === 'submitted' && me && (
-        <ApplicationView me={me} justSubmitted={justSubmitted} onChange={update} onSignOut={signOut} onStale={(e) => void handleStale(e)} />
+        <ApplicationView me={me} justSubmitted={justSubmitted} onChange={update} onCorrect={correct} onSignOut={signOut} onStale={(e) => void handleStale(e)} />
       )}
 
       {view === 'form' && (
@@ -294,7 +304,7 @@ export function ApplyPage() {
             {step === 0 && <PersonalStep {...stepProps} />}
             {step === ACCOUNT_STEP && <AccountStep {...stepProps} consentGivenAt={me ? me.consent_given_at : undefined} />}
             {step === MENTORING_STEP && <MentoringStep {...stepProps} />}
-            {step === DOCUMENTS_STEP && me && <DocumentsSection me={me} onChange={update} onBusy={(on) => setUploads((n) => n + (on ? 1 : -1))} onStale={(e) => void handleStale(e)} />}
+            {step === DOCUMENTS_STEP && me && <DocumentsSection me={me} editable onChange={update} onBusy={(on) => setUploads((n) => n + (on ? 1 : -1))} onStale={(e) => void handleStale(e)} />}
             {step === REVIEW_STEP && me && (
               <ReviewStep
                 form={form}

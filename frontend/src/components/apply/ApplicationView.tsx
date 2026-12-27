@@ -12,17 +12,40 @@ import { textToAvailability, textToCity } from './form';
 
 export const STATUS_TONES: Record<MentorStatus, 'neutral' | 'gold' | 'teal' | 'danger'> = { DRAFT: 'neutral', PENDING: 'gold', APPROVED: 'teal', REJECTED: 'danger', SUSPENDED: 'danger' };
 
-/** Confirmation, status, documents and answers of a submitted application. Read-only. */
-export function ApplicationView({ me, justSubmitted, onChange, onSignOut, onStale }: {
-  me: MentorMe; justSubmitted: boolean; onChange: (update: (me: MentorMe) => MentorMe) => void; onSignOut: () => void; onStale: (error: unknown) => void;
-}) {
-  const { t, formatDate, formatDateTime } = useI18n();
+/** Saved answers, for the applicant and for coordinators. */
+export function MentorAnswersList({ me }: { me: MentorMe }) {
+  const { t, formatDate } = useI18n();
   const labels = useLabels();
+  const city = me.city && textToCity(me.city);
+  const slots = textToAvailability(me.availability);
+  const rows: [MessageKey, string][] = [
+    ['fields.fullName', [me.last_name, me.first_name, me.patronymic].filter(Boolean).join(' ')],
+    ['fields.email', me.email],
+    ['fields.birthDate', me.birth_date ? formatDate(me.birth_date) : ''],
+    ['fields.phone', me.phone ?? ''],
+    ['fields.city', city ? labels.city(city) : me.city ?? ''],
+    ['apply.citizenShort', t(me.is_citizen_kz ? 'common.yes' : 'common.no')],
+    ['apply.residentShort', t(me.is_permanent_resident ? 'common.yes' : 'common.no')],
+    ['fields.maritalStatus', me.marital_status ? t(me.separated_from_spouse ? 'maritalStatus.separated' : (`maritalStatus.${me.marital_status}` as MessageKey)) : ''],
+    ['fields.interests', me.interests.map((i) => ((INTERESTS as readonly string[]).includes(i) ? labels.interest(i as Interest) : i)).join(', ')],
+    ['fields.formats', t(`meetingFormat.${me.meeting_format}` as MessageKey)],
+    ['fields.availability', slots ? slots.map(labels.slot).join('; ') : me.availability],
+    ['fields.motivation', me.motivation],
+    ['fields.experience', me.experience ?? ''],
+    ['fields.education', me.education_and_skills ?? ''],
+  ];
+
+  return <dl>{rows.map(([key, value]) => <div key={key} className="review-row"><dt>{t(key)}</dt><dd>{value || t('apply.notProvided')}</dd></div>)}</dl>;
+}
+
+/** Status, documents and answers of a submitted application. A rejected one can be corrected. */
+export function ApplicationView({ me, justSubmitted, onChange, onCorrect, onSignOut, onStale }: {
+  me: MentorMe; justSubmitted: boolean; onChange: (update: (me: MentorMe) => MentorMe) => void; onCorrect: () => void; onSignOut: () => void; onStale: (error: unknown) => void;
+}) {
+  const { t, formatDateTime } = useI18n();
   const api = useMentorApi();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<MessageKey | null>(null);
-
-  const pending = me.status === 'PENDING';
 
   const refresh = async () => {
     setBusy(true);
@@ -38,26 +61,9 @@ export function ApplicationView({ me, justSubmitted, onChange, onSignOut, onStal
     }
   };
 
-  const city = me.city && textToCity(me.city);
-  const slots = textToAvailability(me.availability);
-  const rows: [MessageKey, string][] = [
-    ['fields.fullName', [me.last_name, me.first_name, me.patronymic].filter(Boolean).join(' ')],
-    ['fields.email', me.email],
-    ['fields.birthDate', me.birth_date ? formatDate(me.birth_date) : ''],
-    ['fields.phone', me.phone ?? ''],
-    ['fields.city', city ? labels.city(city) : me.city ?? ''],
-    ['fields.maritalStatus', me.marital_status ? t(`maritalStatus.${me.marital_status}` as MessageKey) : ''],
-    ['fields.interests', me.interests.map((i) => ((INTERESTS as readonly string[]).includes(i) ? labels.interest(i as Interest) : i)).join(', ')],
-    ['fields.formats', t(`meetingFormat.${me.meeting_format}` as MessageKey)],
-    ['fields.availability', slots ? slots.map(labels.slot).join('; ') : me.availability],
-    ['fields.motivation', me.motivation],
-    ['fields.experience', me.experience ?? ''],
-    ['fields.education', me.education_and_skills ?? ''],
-  ];
-
   return (
     <>
-      {justSubmitted && (
+      {justSubmitted && me.status === 'PENDING' && (
         <section className="card center">
           <Fox className="hero-illustration float" />
           <h2 tabIndex={-1} id="application-submitted">{t('apply.submittedTitle')}</h2>
@@ -70,10 +76,11 @@ export function ApplicationView({ me, justSubmitted, onChange, onSignOut, onStal
           <Badge tone={STATUS_TONES[me.status]}>{t(`mentorStatus.${me.status}` as MessageKey)}</Badge>
         </div>
         <p>{t(`mentorStatusText.${me.status}` as MessageKey)}</p>
+        {me.review_comment && me.status !== 'PENDING' && <p className="warning"><strong>{t('graduate.comment')}</strong> {me.review_comment}</p>}
         {me.submitted_at && <p className="muted">{t('apply.submittedAt', { date: formatDateTime(me.submitted_at) })}</p>}
-        {pending && <p className="muted">{t('apply.reviewNotAvailable')}</p>}
         {error && <p className="form-error" role="alert">{t(error)}</p>}
         <div className="card-actions">
+          {me.status === 'REJECTED' && <Button small onClick={onCorrect}>{t('graduate.correct')}</Button>}
           <Button variant="secondary" small busy={busy} onClick={() => void refresh()}>{t('apply.refresh')}</Button>
           <Button variant="ghost" small onClick={onSignOut}>{t('auth.signOut')}</Button>
         </div>
@@ -84,16 +91,14 @@ export function ApplicationView({ me, justSubmitted, onChange, onSignOut, onStal
           <h2>{t('documents.title')}</h2>
           <DocumentsCount me={me} />
         </div>
-        <p className="muted">{t('documents.closed')}</p>
-        <DocumentsSection me={me} onChange={onChange} onBusy={() => {}} onStale={onStale} />
+        {me.status !== 'REJECTED' && <p className="muted">{t('documents.closed')}</p>}
+        <DocumentsSection me={me} editable={false} onChange={onChange} onBusy={() => {}} onStale={onStale} />
       </section>
 
       <details className="card subhead">
         <summary>{t('apply.answers')}</summary>
         <div className="review">
-          <dl>
-            {rows.map(([key, value]) => <div key={key} className="review-row"><dt>{t(key)}</dt><dd>{value || t('apply.notProvided')}</dd></div>)}
-          </dl>
+          <MentorAnswersList me={me} />
         </div>
       </details>
     </>

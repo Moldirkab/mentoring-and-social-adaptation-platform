@@ -163,7 +163,9 @@ class User(Base):
 
     organisation: Mapped[Organisation | None] = relationship()
     mentor_profile: Mapped["MentorProfile | None"] = relationship(back_populates="user")
-    mentor_application: Mapped["MentorApplication | None"] = relationship(back_populates="mentor")
+    mentor_application: Mapped["MentorApplication | None"] = relationship(
+        back_populates="mentor", foreign_keys="MentorApplication.mentor_id"
+    )
     mentee_consent: Mapped["MenteeConsent | None"] = relationship(
         back_populates="mentee", foreign_keys="MenteeConsent.mentee_id"
     )
@@ -208,12 +210,16 @@ class MentorApplication(Base):
     # Consent to personal data processing. NULL only for applications older than these fields.
     consent_given_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     consent_version: Mapped[str | None] = mapped_column(String(20))
+    # The last decision. A new decision after a corrected application replaces it.
+    reviewed_by_id: Mapped[uuid.UUID | None] = mapped_column(Uuid, ForeignKey("users.id"))
+    reviewed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    review_comment: Mapped[str | None] = mapped_column(Text)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=utcnow, onupdate=utcnow
     )
 
-    mentor: Mapped[User] = relationship(back_populates="mentor_application")
+    mentor: Mapped[User] = relationship(back_populates="mentor_application", foreign_keys=[mentor_id])
     documents: Mapped[list["MentorDocument"]] = relationship(
         back_populates="application", order_by="MentorDocument.uploaded_at"
     )

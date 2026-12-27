@@ -12,7 +12,7 @@ Responsible for user identity, authentication, authorization, and mentor verific
 document uploads, private document storage in MinIO with temporary links, the coordinator's list of
 applications and their documents, organisations, coordinator and orphanage staff accounts managed by the administrator,
 temporary passwords, registration of children by staff of their institution, self-registration of
-graduates with the coordinator's decision, an audit log of access to children's
+graduates, the coordinator's decision on applications of mentors and graduates, an audit log of access to children's
 data, and role/organisation checks.
 
 ## Folders
@@ -132,13 +132,15 @@ The full, always up-to-date description is the generated OpenAPI specification a
 | POST   | `/auth/login`                      | Anyone                          | Sign in and get an access token                |
 | POST   | `/auth/change-password`            | Any signed-in user              | Change own password                            |
 | GET    | `/mentors/me`                      | `MENTOR_CANDIDATE`, `MENTOR`    | Own profile, application status and documents  |
-| PUT    | `/mentors/me`                      | `MENTOR_CANDIDATE`, `MENTOR`    | Change the answers of a draft                  |
-| POST   | `/mentors/me/submit`               | `MENTOR_CANDIDATE`, `MENTOR`    | Submit the draft for review                    |
+| PUT    | `/mentors/me`                      | `MENTOR_CANDIDATE`, `MENTOR`    | Change the answers of a draft or rejected application |
+| POST   | `/mentors/me/submit`               | `MENTOR_CANDIDATE`, `MENTOR`    | Submit the application for review              |
 | POST   | `/mentors/me/documents`            | `MENTOR_CANDIDATE`, `MENTOR`    | Upload an application document                 |
 | GET    | `/mentors/me/documents`            | `MENTOR_CANDIDATE`, `MENTOR`    | List own documents                             |
 | GET    | `/mentors/me/documents/{document_id}/link` | `MENTOR_CANDIDATE`, `MENTOR` | Temporary link to an own document         |
-| DELETE | `/mentors/me/documents/{document_id}` | `MENTOR_CANDIDATE`, `MENTOR` | Delete a document from a draft                 |
+| DELETE | `/mentors/me/documents/{document_id}` | `MENTOR_CANDIDATE`, `MENTOR` | Delete a document from a draft or rejected application |
 | GET    | `/coordinator/mentor-applications` | `NGO_COORDINATOR`               | All submitted mentor applications              |
+| GET    | `/coordinator/mentor-applications/{application_id}` | `NGO_COORDINATOR` | One application: answers and documents     |
+| POST   | `/coordinator/mentor-applications/{application_id}/decision` | `NGO_COORDINATOR` | Approve or reject              |
 | GET    | `/coordinator/mentor-applications/{application_id}/documents` | `NGO_COORDINATOR` | Documents of an application       |
 | GET    | `/coordinator/mentor-applications/{application_id}/documents/{document_id}/link` | `NGO_COORDINATOR` | Temporary link to a document |
 | POST, GET | `/admin/organisations`          | `SYSTEM_ADMIN`                  | Add or list organisations                      |
@@ -175,8 +177,8 @@ register → DRAFT → (documents, corrections) → submit → PENDING → APPRO
 ```
 
 A draft can be changed only by its applicant, and coordinators cannot see it. After submission the answers and
-documents are locked. The role becomes `MENTOR` only after a coordinator approves the application (not yet
-implemented). Applications created before drafts existed keep their status.
+documents are locked. The role becomes `MENTOR` only after a coordinator approves the application. A rejected
+applicant can correct the application and submit it again. Applications created before drafts existed keep their status.
 
 Mentors do not belong to an organisation, so any coordinator can review and approve any mentor.
 
@@ -401,7 +403,21 @@ Known differences and open points:
 
 Optional query parameter `status` (`PENDING`, `APPROVED`, `REJECTED`, `SUSPENDED`). Returns all
 submitted mentor applications (every coordinator sees every one), with the applicant's name, city,
-meeting format, status, submission time and number of uploaded documents. Drafts are never returned.
+meeting format, status, submission time and number of uploaded documents, the longest waiting first. Drafts are
+never returned.
+
+### POST /api/v1/coordinator/mentor-applications/{application_id}/decision
+
+```json
+{"decision": "REJECTED", "comment": "The income certificate is not readable"}
+```
+
+- `decision` is `APPROVED` or `REJECTED`. The `comment` (up to 1,000 characters) is required for both (FR-04), and
+  the applicant sees it.
+- Approval changes the role to `MENTOR` at once; no separate activation is needed. The mentor does not join an NGO.
+- An application without all required documents cannot be approved (`422`).
+- Only a `PENDING` application can be decided (`409` otherwise), so only one of two coordinators can decide.
+- The coordinator, the time and the comment of the last decision are saved in the application.
 
 ### Error format
 
@@ -432,5 +448,5 @@ Other errors use `{"detail": "<message>"}` with the status codes `401` (not sign
 - Email confirmation and password reset (FR-14)
 - Sign-in throttling / account lockout (NFR-01)
 - Refresh tokens
-- Coordinator review of mentor applications (FR-04), and notifications about decisions (FR-12)
+- Notifications about decisions on applications (FR-12), and suspending an approved mentor
 - Audit log of views of mentors' documents and of administrator actions (NFR-02, FR-19), and a way to read the log
