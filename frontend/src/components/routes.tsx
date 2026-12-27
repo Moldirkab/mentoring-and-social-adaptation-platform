@@ -14,6 +14,7 @@ const isMentor = (role: Role | null) => role === 'MENTOR_CANDIDATE' || role === 
 export function homePath({ role, mustChangePassword }: Session): string {
   if (mustChangePassword) return '/set-password';
   if (role === 'SYSTEM_ADMIN') return '/admin/organisations';
+  if (role === 'ORPHANAGE_STAFF') return '/children';
   return isMentor(role) ? '/apply' : '/home';
 }
 

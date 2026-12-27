@@ -17,7 +17,7 @@ export function checkFile(file: File): MessageKey | null {
 }
 
 /** Saves the file without leaving the page: an error answer stays in the hidden frame. */
-function downloadFrom(url: string) {
+export function downloadFrom(url: string) {
   const frame = document.createElement('iframe');
   frame.hidden = true;
   frame.src = url;

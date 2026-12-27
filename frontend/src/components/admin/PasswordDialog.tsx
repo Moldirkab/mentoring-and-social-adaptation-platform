@@ -1,10 +1,10 @@
 import { useRef, useState } from 'react';
 import type { TemporaryPassword } from '../../api/adminApi';
-import { useI18n } from '../../i18n/I18nProvider';
+import { useI18n, type MessageKey } from '../../i18n/I18nProvider';
 import { Button, Modal } from '../ui';
 
 /** Shows a temporary password. It closes only with the button, because the password cannot be shown again. */
-export function PasswordDialog({ title, email, password, onClose }: { title: string; email: string; password: TemporaryPassword; onClose: () => void }) {
+export function PasswordDialog({ title, login, loginLabel = 'fields.email', password, onClose }: { title: string; login: string; loginLabel?: MessageKey; password: TemporaryPassword; onClose: () => void }) {
   const { t, formatDateTime } = useI18n();
   const input = useRef<HTMLInputElement>(null);
   const [copied, setCopied] = useState<boolean | null>(null);
@@ -22,8 +22,8 @@ export function PasswordDialog({ title, email, password, onClose }: { title: str
   return (
     <Modal open dismissible={false} onClose={onClose} title={title} footer={<Button onClick={onClose}>{t('admin.passwordSaved')}</Button>}>
       <dl className="details">
-        <dt>{t('fields.email')}</dt>
-        <dd>{email}</dd>
+        <dt>{t(loginLabel)}</dt>
+        <dd>{login}</dd>
       </dl>
       <label className="field-label" htmlFor="temporary-password">{t('fields.temporaryPassword')}</label>
       <div className="copy-row">
