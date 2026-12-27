@@ -7,7 +7,7 @@ from typing import Annotated
 
 from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator
 
-from app.models import ApplicationStatus, DocumentOwner, DocumentType, MaritalStatus, MeetingFormat, Role
+from app.models import ApplicationStatus, DocumentOwner, DocumentType, MaritalStatus, MeetingFormat, OrganisationType, Role
 
 MIN_MENTOR_AGE = 18
 MAX_AGE = 100
@@ -190,6 +190,7 @@ class OrganisationCreate(BaseModel):
     model_config = ConfigDict(str_strip_whitespace=True, extra="forbid")
 
     name: str = Field(min_length=1, max_length=200)
+    type: OrganisationType = Field(description="Coordinators work in an NGO, orphanage staff in the other two")
     city: ShortText
 
 
@@ -198,6 +199,7 @@ class OrganisationOut(BaseModel):
 
     id: uuid.UUID
     name: str
+    type: OrganisationType
     city: str
     created_at: datetime
 
@@ -234,23 +236,35 @@ class CoordinatorOut(BaseModel):
     patronymic: str | None
     organisation: OrganisationOut
     is_active: bool
-    must_change_password: bool = Field(description="True until the coordinator replaces the temporary password")
+    must_change_password: bool = Field(description="True until the user replaces the temporary password")
     created_at: datetime
 
 
-class CoordinatorStatusUpdate(BaseModel):
+class AccountStatusUpdate(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     is_active: bool = Field(description="false suspends the account, true reactivates it")
 
 
 class TemporaryPassword(BaseModel):
-    temporary_password: str = Field(description="Shown only once. Pass it on to the coordinator privately")
+    temporary_password: str = Field(description="Shown only once. Pass it on to the user privately")
     expires_at: datetime
 
 
 class CoordinatorWithPassword(TemporaryPassword):
     coordinator: CoordinatorOut
+
+
+class OrphanageStaffCreate(CoordinatorCreate):
+    """Same fields as for a coordinator; the organisation must be an orphanage or boarding school."""
+
+
+class OrphanageStaffOut(CoordinatorOut):
+    pass
+
+
+class OrphanageStaffWithPassword(TemporaryPassword):
+    staff: OrphanageStaffOut
 
 
 class DocumentOut(BaseModel):
