@@ -25,7 +25,7 @@ from sqlalchemy import text  # noqa: E402
 
 from app.db import Base, SessionLocal, engine  # noqa: E402
 from app.main import app  # noqa: E402
-from app.models import Organisation, Role, User  # noqa: E402
+from app.models import Organisation, OrganisationType, Role, User  # noqa: E402
 from app.security import hash_password  # noqa: E402
 from app.storage import LocalStorage, get_storage  # noqa: E402
 
@@ -85,9 +85,9 @@ def db():
         yield session
 
 
-def _create_org(name: str, city: str) -> Organisation:
+def _create_org(name: str, city: str, org_type: OrganisationType = OrganisationType.NGO) -> Organisation:
     with SessionLocal() as session:
-        org = Organisation(name=name, city=city)
+        org = Organisation(name=name, type=org_type, city=city)
         session.add(org)
         session.commit()
         return org
@@ -101,6 +101,11 @@ def org() -> Organisation:
 @pytest.fixture
 def other_org() -> Organisation:
     return _create_org("Test NGO Astana", "Astana")
+
+
+@pytest.fixture
+def orphanage() -> Organisation:
+    return _create_org("Test Orphanage Almaty", "Almaty", OrganisationType.ORPHANAGE)
 
 
 @pytest.fixture

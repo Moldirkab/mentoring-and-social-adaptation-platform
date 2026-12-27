@@ -107,11 +107,22 @@ def expected_documents(marital_status: MaritalStatus | None) -> list[DocumentTyp
     ]
 
 
+class OrganisationType(str, enum.Enum):
+    NGO = "NGO"
+    ORPHANAGE = "ORPHANAGE"
+    BOARDING_SCHOOL = "BOARDING_SCHOOL"
+
+
+# The institutions where children live or study.
+CHILD_INSTITUTIONS = frozenset({OrganisationType.ORPHANAGE, OrganisationType.BOARDING_SCHOOL})
+
+
 class Organisation(Base):
     __tablename__ = "organisations"
 
     id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
     name: Mapped[str] = mapped_column(String(200), unique=True)
+    type: Mapped[OrganisationType] = mapped_column(_enum(OrganisationType, "organisation_type"))
     city: Mapped[str] = mapped_column(String(100))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 

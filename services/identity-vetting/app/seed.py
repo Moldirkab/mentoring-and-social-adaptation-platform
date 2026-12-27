@@ -11,32 +11,34 @@ from datetime import date
 from sqlalchemy import select
 
 from app.db import SessionLocal
-from app.models import Organisation, Role, User
+from app.models import Organisation, OrganisationType, Role, User
 from app.security import hash_password
 
 DEMO_PASSWORD = "DemoPass123"  # fake password shared by all demo accounts
 
 ORGANISATIONS = [
-    ("Demo NGO Almaty", "Almaty"),
-    ("Demo NGO Astana", "Astana"),
+    ("Demo NGO Almaty", OrganisationType.NGO, "Almaty"),
+    ("Demo NGO Astana", OrganisationType.NGO, "Astana"),
+    ("Demo Orphanage Almaty", OrganisationType.ORPHANAGE, "Almaty"),
 ]
 
 
 def run() -> None:
     with SessionLocal() as db:
         orgs: dict[str, Organisation] = {}
-        for name, city in ORGANISATIONS:
+        for name, org_type, city in ORGANISATIONS:
             org = db.scalar(select(Organisation).where(Organisation.name == name))
             if org is None:
-                org = Organisation(name=name, city=city)
+                org = Organisation(name=name, type=org_type, city=city)
                 db.add(org)
                 db.flush()
-            orgs[city] = org
+            orgs[name] = org
 
         demo_users = [
-            ("coordinator.almaty@example.org", Role.NGO_COORDINATOR, orgs["Almaty"], "Aigerim", "Demo", None),
-            ("coordinator.astana@example.org", Role.NGO_COORDINATOR, orgs["Astana"], "Nurlan", "Demo", None),
-            ("mentee.graduate@example.org", Role.MENTEE_GRADUATE, orgs["Almaty"], "Dana", "Demo", date(2006, 3, 14)),
+            ("coordinator.almaty@example.org", Role.NGO_COORDINATOR, orgs["Demo NGO Almaty"], "Aigerim", "Demo", None),
+            ("coordinator.astana@example.org", Role.NGO_COORDINATOR, orgs["Demo NGO Astana"], "Nurlan", "Demo", None),
+            ("orphanage.staff@example.org", Role.ORPHANAGE_STAFF, orgs["Demo Orphanage Almaty"], "Saule", "Demo", None),
+            ("mentee.graduate@example.org", Role.MENTEE_GRADUATE, orgs["Demo NGO Almaty"], "Dana", "Demo", date(2006, 3, 14)),
         ]
         for email, role, org, first, last, birth in demo_users:
             if db.scalar(select(User.id).where(User.email == email)) is None:
@@ -54,7 +56,7 @@ def run() -> None:
                 )
         db.commit()
 
-        print("Demo organisations (for coordinators and mentees; mentors have no organisation):")
+        print("Demo organisations (mentors have no organisation):")
         for org in orgs.values():
             print(f"  {org.id}  {org.name}")
         print(f"Demo accounts use the password {DEMO_PASSWORD!r}.")

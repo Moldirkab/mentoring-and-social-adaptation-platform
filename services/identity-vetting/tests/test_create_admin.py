@@ -138,6 +138,8 @@ def test_no_endpoint_creates_administrators(client):
         "/api/v1/admin/organisations",
         "/api/v1/admin/coordinators",
         "/api/v1/admin/coordinators/{coordinator_id}/temporary-password",
+        "/api/v1/admin/orphanage-staff",
+        "/api/v1/admin/orphanage-staff/{staff_id}/temporary-password",
     }
 
 
