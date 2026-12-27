@@ -11,7 +11,7 @@ Responsible for user identity, authentication, authorization, and mentor verific
 **Implemented so far:** mentor self-registration, sign-in, the applicant's own application and
 document uploads, private document storage in MinIO with temporary links, the coordinator's list of
 applications and their documents, organisations, coordinator and orphanage staff accounts managed by the administrator,
-temporary passwords, registration of children by staff of their institution, self-registration of
+invitations by email, temporary passwords for children, registration of children by staff of their institution, self-registration of
 graduates, the coordinator's decision on applications of mentors and graduates, an audit log of access to children's
 data, and role/organisation checks.
 
@@ -22,6 +22,7 @@ data, and role/organisation checks.
   - `storage/` — storage interface (`base.py`), MinIO (`minio.py`) and a local private folder (`local.py`)
   - `document_links.py` — temporary links to documents; `uploads.py` — checks of uploaded files
   - `accounts.py` — temporary passwords; `audit.py` — audit log
+  - `mail.py` — sending emails through SMTP; `invitations.py` — one-time links for choosing a password
   - `models.py`, `schemas.py`, `security.py`, `dependencies.py`, `errors.py`, `seed.py`
   - `create_admin.py` — command that creates the first system administrator
 - `migrations/` — Alembic database migrations
@@ -43,8 +44,8 @@ cp .env.example .env
 docker compose up -d --build
 ```
 
-This starts PostgreSQL 16 (on host port 5433), the document storage (port 9000, web console on port 9001)
-and the API (on port 8000), and applies the migrations.
+This starts PostgreSQL 16 (on host port 5433), the document storage (port 9000, web console on port 9001),
+Mailpit (port 8025), which catches emails instead of sending them, and the API (on port 8000), and applies the migrations.
 
 Load fake demo data (two NGOs, one orphanage, two coordinators, one orphanage staff member, one graduate mentee):
 
@@ -75,6 +76,11 @@ whose password is public. Never use such a database for real data.
 - Interactive API documentation (Swagger UI): <http://localhost:8000/docs>
 - OpenAPI specification: <http://localhost:8000/openapi.json>
 - Storage console: <http://localhost:9001> (sign in with the two MinIO keys from `.env`)
+- Caught emails: <http://localhost:8025>
+
+To send real emails, set the `SMTP_...` values and `EMAIL_FROM` in `.env`, as shown in `.env.example`, and run
+`docker compose up -d` again. Gmail needs 2-Step Verification and an app password. Links in emails start with `WEB_URL`:
+with `http://localhost:3000` they open only on the computer where the web client runs.
 
 Stop the service:
 
@@ -110,6 +116,12 @@ development values. To run the API, the seed script or Alembic without Docker, f
 | `JWT_SECRET`         | none, **required**                                                      | Secret for signing access tokens      |
 | `JWT_EXPIRE_MINUTES` | `15`                                                                    | Access token lifetime (NFR-01)        |
 | `TEMPORARY_PASSWORD_HOURS` | `72`                                                              | Lifetime of a temporary password      |
+| `INVITATION_HOURS`   | `72`                                                                    | Lifetime of an invitation; 72 is the maximum (FR-48) |
+| `WEB_URL`            | `http://localhost:3000`                                                 | Address of the web client, used in links in emails |
+| `SMTP_HOST`, `SMTP_PORT` | empty, `587` (`mailpit`, `1025` in Docker Compose)                  | Mail server; empty means that emails are not sent |
+| `SMTP_SECURITY`      | `starttls` (`none` in Docker Compose)                                   | `starttls`, `tls`, or `none` for a local test server |
+| `SMTP_USERNAME`, `SMTP_PASSWORD` | empty                                                       | Mail account, if the server needs one |
+| `EMAIL_FROM`         | `Guiding Star <no-reply@example.org>`                                   | Sender of the emails                  |
 | `MAX_UPLOAD_MB`      | `10`                                                                    | Maximum document size (NFR-16)        |
 | `CORS_ORIGINS`       | empty (`http://localhost:3000` in Docker Compose)                       | Web clients that may call the API from a browser, separated by commas |
 | `STORAGE_BACKEND`    | `local` (`minio` in Docker Compose)                                     | Where documents are stored            |
@@ -146,10 +158,10 @@ The full, always up-to-date description is the generated OpenAPI specification a
 | POST, GET | `/admin/organisations`          | `SYSTEM_ADMIN`                  | Add or list organisations                      |
 | POST, GET | `/admin/coordinators`           | `SYSTEM_ADMIN`                  | Create or list coordinators                    |
 | PATCH  | `/admin/coordinators/{coordinator_id}` | `SYSTEM_ADMIN`              | Suspend or reactivate a coordinator            |
-| POST   | `/admin/coordinators/{coordinator_id}/temporary-password` | `SYSTEM_ADMIN` | New temporary password           |
+| POST   | `/admin/coordinators/{coordinator_id}/invitation` | `SYSTEM_ADMIN` | Send a new invitation                    |
 | POST, GET | `/admin/orphanage-staff`        | `SYSTEM_ADMIN`                  | Create or list orphanage and boarding school staff |
 | PATCH  | `/admin/orphanage-staff/{staff_id}` | `SYSTEM_ADMIN`                 | Suspend or reactivate a staff member           |
-| POST   | `/admin/orphanage-staff/{staff_id}/temporary-password` | `SYSTEM_ADMIN` | New temporary password              |
+| POST   | `/admin/orphanage-staff/{staff_id}/invitation` | `SYSTEM_ADMIN` | Send a new invitation                       |
 | POST, GET | `/mentees`                      | `ORPHANAGE_STAFF`               | Register or list the children of own institution |
 | GET, PATCH | `/mentees/{mentee_id}`         | `ORPHANAGE_STAFF`               | A child's profile; suspend or reactivate       |
 | GET    | `/mentees/{mentee_id}/consent/link` | `ORPHANAGE_STAFF`              | Temporary link to the consent scan             |
@@ -240,21 +252,31 @@ Coordinators and staff of orphanages and boarding schools cannot register themse
 2. Create the account: `POST /admin/coordinators` (organisation of type `NGO`) or `POST /admin/orphanage-staff`
    (`ORPHANAGE` or `BOARDING_SCHOOL`) with `email`, `first_name`, `last_name`, optional
    `patronymic` and `organisation_id`. The server sets the role.
-3. The response contains `temporary_password` and `expires_at`. The password is shown only once and only its
-   hash is stored. The administrator passes it on privately; the service does not send emails yet.
-4. The user signs in. While `must_change_password` is `true`, every other protected endpoint returns
-   `403`.
-5. The user calls `POST /auth/change-password` with
-   `{"current_password": "...", "new_password": "..."}` (`204` on success).
+3. The service sends an email with a one-time link: `WEB_URL/invitation#<token>` (FR-48). The response contains
+   `email_sent` and `expires_at`, but never the link.
+4. The user opens the link and chooses a password. The web client calls `POST /auth/invitation` with `{"token": "..."}`
+   to show whose account it is, and `POST /auth/invitation/accept` with `{"token": "...", "password": "..."}`
+   (`204` on success). Then the user signs in with the email and the new password.
 
-If the temporary password is lost or has expired, the administrator creates a new one. `PATCH
-/admin/coordinators/{coordinator_id}` or `/admin/orphanage-staff/{staff_id}` with `{"is_active": false}` suspends
-an account at once, even if the user is signed in.
+The link works once and expires after 72 hours; after that both endpoints return `404`. Only a SHA-256 hash of the token
+is stored. If `email_sent` is `false`, the account exists, but the mail server did not accept the email.
 
-Changing a password does not cancel access tokens issued earlier; they expire after 15 minutes at most.
+`POST /admin/coordinators/{coordinator_id}/invitation` or `/admin/orphanage-staff/{staff_id}/invitation` sends a new
+link and cancels the earlier one. It also helps with a forgotten password: the current one works until the new link is
+used. `409` means that the account is suspended.
+
+`PATCH /admin/coordinators/{coordinator_id}` or `/admin/orphanage-staff/{staff_id}` with `{"is_active": false}`
+suspends an account at once, even if the user is signed in. Its link stops working too.
 
 Errors: `409` for an organisation name or email that already exists, `422` for invalid fields, an unknown
 organisation or one of the wrong type, `404` if the ID does not belong to an account of that kind.
+
+### Changing a password
+
+Every user can call `POST /auth/change-password` with `{"current_password": "...", "new_password": "..."}` (`204` on
+success). Children receive a temporary password; while `must_change_password` is `true`, every other protected
+endpoint returns `403`. Changing a password does not cancel access tokens issued earlier; they expire after 15 minutes
+at most.
 
 ### Registration of children (`/api/v1/mentees`)
 
@@ -275,7 +297,7 @@ Only staff of an orphanage or boarding school can register children, and only in
 | `consent_scan`             | PDF, JPG or PNG up to 10 MB; required if there is no reference number              |
 
 The account (role `MENTEE_MINOR`) is active at once. The response contains `temporary_password`, shown only once; it
-works like the temporary passwords of coordinators and staff, but the child gets a new one from the staff.
+must be replaced at the first sign-in. The child gets a new one from the staff.
 
 - **Duplicates.** `409` if the username or email is taken, or if the institution already has a child with the same name
   and birth date. Children with different patronymics are not duplicates.
@@ -445,7 +467,7 @@ Other errors use `{"detail": "<message>"}` with the status codes `401` (not sign
 - Correcting a child's data after registration, and moving a child who turns 18 to the graduate role
 - Consents and the agreement needed for a minor's pair (FR-13); pairs do not exist yet
 - Moving a user to another organisation, and editing organisations
-- Email confirmation and password reset (FR-14)
+- Email confirmation and password reset by the user (FR-14); the administrator can send a coordinator or staff member a new link
 - Sign-in throttling / account lockout (NFR-01)
 - Refresh tokens
 - Notifications about decisions on applications (FR-12), and suspending an approved mentor

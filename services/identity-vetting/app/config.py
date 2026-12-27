@@ -15,8 +15,17 @@ class Settings(BaseSettings):
     jwt_algorithm: str = "HS256"
     jwt_expire_minutes: int = 15
     temporary_password_hours: int = Field(default=72, ge=1)
+    invitation_hours: int = Field(default=72, ge=1, le=72)  # FR-48: at most 72 hours
     max_upload_mb: int = 10
     cors_origins: str = ""  # comma-separated addresses of web clients; empty means none
+
+    web_url: str = "http://localhost:3000"  # address of the web client, used in links in emails
+    smtp_host: str = ""  # empty means that emails are not sent
+    smtp_port: int = 587
+    smtp_security: Literal["starttls", "tls", "none"] = "starttls"  # "none" only for a local test server
+    smtp_username: str = ""
+    smtp_password: str = ""
+    email_from: str = "Guiding Star <no-reply@example.org>"
 
     storage_backend: Literal["local", "minio"] = "local"
     storage_dir: str = "./storage"  # used by the local backend

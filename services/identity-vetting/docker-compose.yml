@@ -35,6 +35,13 @@ services:
       timeout: 5s
       retries: 10
 
+  # Catches all emails in development. Nothing is sent to real people: read them on http://localhost:8025
+  mailpit:
+    image: axllent/mailpit:v1.35.1
+    ports:
+      - "127.0.0.1:8025:8025"
+      - "127.0.0.1:1025:1025"
+
   api:
     build: .
     environment:
@@ -42,6 +49,14 @@ services:
       JWT_SECRET: local-development-secret-change-me
       JWT_EXPIRE_MINUTES: "15"
       CORS_ORIGINS: http://localhost:3000
+      WEB_URL: http://localhost:3000
+      # Emails go to Mailpit, unless SMTP_HOST and the other values are set in .env.
+      SMTP_HOST: ${SMTP_HOST:-mailpit}
+      SMTP_PORT: ${SMTP_PORT:-1025}
+      SMTP_SECURITY: ${SMTP_SECURITY:-none}
+      SMTP_USERNAME: ${SMTP_USERNAME:-}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+      EMAIL_FROM: ${EMAIL_FROM:-Guiding Star <no-reply@example.org>}
       STORAGE_BACKEND: minio
       MINIO_ENDPOINT: minio:9000
       MINIO_PUBLIC_ENDPOINT: localhost:9000
@@ -58,6 +73,8 @@ services:
         condition: service_healthy
       minio:
         condition: service_healthy
+      mailpit:
+        condition: service_started
 
 volumes:
   db-data:

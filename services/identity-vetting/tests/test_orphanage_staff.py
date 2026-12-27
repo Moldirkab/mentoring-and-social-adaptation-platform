@@ -7,7 +7,7 @@ from sqlalchemy import select
 
 from app import seed
 from app.models import OrganisationType, Role, User
-from tests.conftest import TEST_PASSWORD, _create_org, login
+from tests.conftest import _create_org, login
 from tests.test_admin import (  # noqa: F401  (admin is a fixture)
     APPLICATIONS,
     COORDINATORS,
@@ -15,9 +15,7 @@ from tests.test_admin import (  # noqa: F401  (admin is a fixture)
     ORGANISATIONS,
     STAFF,
     admin,
-    change,
     payload,
-    sign_in,
 )
 
 EMAIL = "staff@example.org"
@@ -28,23 +26,19 @@ def create(client, headers, org, url=STAFF, **overrides):
 
 
 @pytest.mark.parametrize("org_type", [OrganisationType.ORPHANAGE, OrganisationType.BOARDING_SCHOOL])
-def test_staff_account_from_creation_to_own_password(client, admin, db, org_type):  # noqa: F811
+def test_staff_account_from_creation_to_own_password(client, admin, db, mailer, org_type):  # noqa: F811
     institution = _create_org("Test Institution", "Almaty", org_type)
     response = create(client, admin, institution)
     assert response.status_code == 201, response.text
-    assert response.headers["Cache-Control"] == "no-store"
     assert response.json()["staff"]["organisation"]["type"] == org_type.value
 
     user = db.scalar(select(User).where(User.email == EMAIL))
     assert (user.role, user.organisation_id) == (Role.ORPHANAGE_STAFF, institution.id)
 
-    temporary = response.json()["temporary_password"]
-    signed_in = sign_in(client, temporary, EMAIL)
-    assert signed_in.json()["must_change_password"] is True
-    headers = {"Authorization": f"Bearer {signed_in.json()['access_token']}"}
+    body = {"token": mailer.token(), "password": NEW_PASSWORD}
+    assert client.post("/api/v1/auth/invitation/accept", json=body).status_code == 204
+    headers = login(client, EMAIL, NEW_PASSWORD)
     own_account = f"/api/v1/users/{user.id}"
-    assert client.get(own_account, headers=headers).status_code == 403
-    assert change(client, headers, temporary, NEW_PASSWORD).status_code == 204
     assert client.get(own_account, headers=headers).json()["role"] == "ORPHANAGE_STAFF"
 
 
@@ -76,19 +70,16 @@ def test_staff_and_coordinators_are_managed_separately(client, admin, orphanage,
 
     for url in (f"{STAFF}/{coordinator.id}", f"{COORDINATORS}/{staff.id}"):
         assert client.patch(url, headers=admin, json={"is_active": False}).status_code == 404
-        assert client.post(f"{url}/temporary-password", headers=admin).status_code == 404
+        assert client.post(f"{url}/invitation", headers=admin).status_code == 404
 
 
-def test_suspend_and_new_temporary_password(client, admin, orphanage, make_user):  # noqa: F811
+def test_suspended_staff_is_signed_out(client, admin, orphanage, make_user):  # noqa: F811
     staff = make_user(Role.ORPHANAGE_STAFF, orphanage, EMAIL)
     headers = login(client, EMAIL)
     client.patch(f"{STAFF}/{staff.id}", headers=admin, json={"is_active": False})
     assert client.get(f"/api/v1/users/{staff.id}", headers=headers).status_code == 401
     client.patch(f"{STAFF}/{staff.id}", headers=admin, json={"is_active": True})
-
-    renewed = client.post(f"{STAFF}/{staff.id}/temporary-password", headers=admin).json()
-    assert sign_in(client, TEST_PASSWORD, EMAIL).status_code == 401
-    assert sign_in(client, renewed["temporary_password"], EMAIL).json()["must_change_password"] is True
+    login(client, EMAIL)
 
 
 def test_staff_cannot_see_mentor_applications(client, orphanage, make_user):

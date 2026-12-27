@@ -6,10 +6,14 @@ from app.config import get_settings
 from app.db import get_db
 from app.dependencies import get_signed_in_user
 from app.errors import field_error
+from app.invitations import find_invitation
 from app.models import Role, User, utcnow
 from app.schemas import (
     ADMIN_PASSWORD_MIN_LENGTH,
     ChangePasswordRequest,
+    InvitationAccept,
+    InvitationOut,
+    InvitationToken,
     LoginRequest,
     TokenResponse,
 )
@@ -74,4 +78,48 @@ def change_password(
     user.password_hash = hash_password(body.new_password)
     user.must_change_password = False
     user.temporary_password_expires_at = None
+    db.commit()
+
+
+_INVITATION_NOT_FOUND = "The link does not exist, has expired or has already been used"
+
+
+@router.post(
+    "/invitation",
+    response_model=InvitationOut,
+    summary="Show whose account an invitation is for",
+    responses={404: {"description": _INVITATION_NOT_FOUND}},
+)
+def read_invitation(body: InvitationToken, db: Session = Depends(get_db)) -> InvitationOut:
+    """Does not use up the link. It is a POST request, so that the token is not written to logs with the address."""
+    invitation = find_invitation(body.token, db)
+    if invitation is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=_INVITATION_NOT_FOUND)
+    user = invitation.user
+    return InvitationOut(
+        email=user.email,
+        first_name=user.first_name,
+        last_name=user.last_name,
+        role=user.role,
+        organisation_name=user.organisation.name,
+        expires_at=invitation.expires_at,
+    )
+
+
+@router.post(
+    "/invitation/accept",
+    status_code=status.HTTP_204_NO_CONTENT,
+    summary="Choose a password with an invitation",
+    responses={404: {"description": _INVITATION_NOT_FOUND}, 422: {"description": "Weak password"}},
+)
+def accept_invitation(body: InvitationAccept, db: Session = Depends(get_db)) -> None:
+    """The link stops working. The user then signs in with the email and the new password."""
+    invitation = find_invitation(body.token, db, lock=True)
+    if invitation is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=_INVITATION_NOT_FOUND)
+    user = invitation.user
+    user.password_hash = hash_password(body.password)
+    user.must_change_password = False
+    user.temporary_password_expires_at = None
+    db.delete(invitation)
     db.commit()

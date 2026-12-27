@@ -5,6 +5,7 @@ Tests run against a real PostgreSQL database (TEST_DATABASE_URL), by default the
 """
 
 import os
+import re
 from datetime import date
 from pathlib import Path
 
@@ -16,6 +17,8 @@ TEST_DATABASE_URL = os.environ.get(
 os.environ["DATABASE_URL"] = TEST_DATABASE_URL
 os.environ["STORAGE_BACKEND"] = "local"  # MinIO is tested separately in test_minio_storage.py
 os.environ["CORS_ORIGINS"] = "http://localhost:3000"
+os.environ["WEB_URL"] = "http://localhost:3000"
+os.environ["SMTP_HOST"] = ""  # tests never send real emails, even with a local .env file
 os.environ.setdefault("JWT_SECRET", "test-secret-not-for-production-use-only")
 
 import pytest  # noqa: E402
@@ -25,6 +28,7 @@ from fastapi.testclient import TestClient  # noqa: E402
 from sqlalchemy import select, text  # noqa: E402
 
 from app.db import Base, SessionLocal, engine  # noqa: E402
+from app.mail import MailError, get_mailer  # noqa: E402
 from app.main import app  # noqa: E402
 from app.models import ApplicationStatus, MentorApplication, Organisation, OrganisationType, Role, User  # noqa: E402
 from app.security import hash_password  # noqa: E402
@@ -75,9 +79,32 @@ def storage(tmp_path) -> LocalStorage:
     return LocalStorage(tmp_path / "storage")
 
 
+class FakeMailer:
+    """Keeps emails in memory. With `broken` it behaves like a mail server that is down."""
+
+    def __init__(self) -> None:
+        self.sent: list[tuple[str, str]] = []  # address, text
+        self.broken = False
+
+    def send(self, to: str, subject: str, text: str) -> None:
+        if self.broken:
+            raise MailError("test")
+        self.sent.append((to, text))
+
+    def token(self) -> str:
+        """The token of the link in the last email."""
+        return re.search(r"http://localhost:3000/invitation#(\S+)", self.sent[-1][1]).group(1)
+
+
 @pytest.fixture
-def client(storage):
+def mailer() -> FakeMailer:
+    return FakeMailer()
+
+
+@pytest.fixture
+def client(storage, mailer):
     app.dependency_overrides[get_storage] = lambda: storage
+    app.dependency_overrides[get_mailer] = lambda: mailer
     with TestClient(app) as test_client:
         yield test_client
     app.dependency_overrides.clear()

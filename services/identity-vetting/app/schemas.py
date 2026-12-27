@@ -292,7 +292,7 @@ class CoordinatorOut(BaseModel):
     patronymic: str | None
     organisation: OrganisationOut
     is_active: bool
-    must_change_password: bool = Field(description="True until the user replaces the temporary password")
+    must_change_password: bool = Field(description="True until the user chooses their own password")
     created_at: datetime
 
 
@@ -307,7 +307,14 @@ class TemporaryPassword(BaseModel):
     expires_at: datetime
 
 
-class CoordinatorWithPassword(TemporaryPassword):
+class InvitationSent(BaseModel):
+    """The link itself is never returned: only the owner of the email address receives it."""
+
+    email_sent: bool = Field(description="False if the mail server did not accept the email. Send it again later")
+    expires_at: datetime
+
+
+class CoordinatorInvited(InvitationSent):
     coordinator: CoordinatorOut
 
 
@@ -319,8 +326,32 @@ class OrphanageStaffOut(CoordinatorOut):
     pass
 
 
-class OrphanageStaffWithPassword(TemporaryPassword):
+class OrphanageStaffInvited(InvitationSent):
     staff: OrphanageStaffOut
+
+
+class InvitationToken(BaseModel):
+    model_config = ConfigDict(str_strip_whitespace=True, extra="forbid")
+
+    token: str = Field(min_length=1, max_length=200, description="The part of the link after #")
+
+
+class InvitationOut(BaseModel):
+    email: str
+    first_name: str
+    last_name: str
+    role: Role
+    organisation_name: str
+    expires_at: datetime
+
+
+class InvitationAccept(InvitationToken):
+    password: str = Field(min_length=PASSWORD_MIN_LENGTH, max_length=PASSWORD_MAX_LENGTH)
+
+    @field_validator("password")
+    @classmethod
+    def password_strength(cls, value: str) -> str:
+        return check_password_strength(value)
 
 
 class MenteeCreate(BaseModel):
