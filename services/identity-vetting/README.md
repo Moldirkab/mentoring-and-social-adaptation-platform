@@ -11,13 +11,14 @@ Responsible for user identity, authentication, authorization, and mentor verific
 **Implemented so far:** mentor self-registration, sign-in, the applicant's own application and
 document uploads, private document storage in MinIO with temporary links, the coordinator's list of
 applications and their documents, organisations, coordinator and orphanage staff accounts managed by the administrator,
-temporary passwords, registration of children by staff of their institution, an audit log of access to children's
+temporary passwords, registration of children by staff of their institution, self-registration of
+graduates with the coordinator's decision, an audit log of access to children's
 data, and role/organisation checks.
 
 ## Folders
 
 - `app/` — service source code
-  - `routers/` — API endpoints (`auth`, `mentors`, `mentees`, `coordinator`, `admin`, `users`)
+  - `routers/` — API endpoints (`auth`, `mentors`, `mentees`, `graduates`, `coordinator`, `admin`, `users`)
   - `storage/` — storage interface (`base.py`), MinIO (`minio.py`) and a local private folder (`local.py`)
   - `document_links.py` — temporary links to documents; `uploads.py` — checks of uploaded files
   - `accounts.py` — temporary passwords; `audit.py` — audit log
@@ -151,6 +152,16 @@ The full, always up-to-date description is the generated OpenAPI specification a
 | GET, PATCH | `/mentees/{mentee_id}`         | `ORPHANAGE_STAFF`               | A child's profile; suspend or reactivate       |
 | GET    | `/mentees/{mentee_id}/consent/link` | `ORPHANAGE_STAFF`              | Temporary link to the consent scan             |
 | POST   | `/mentees/{mentee_id}/temporary-password` | `ORPHANAGE_STAFF`        | New temporary password                         |
+| POST   | `/graduates/register`              | Anyone                          | Create an account and a draft application of a graduate |
+| GET, PUT | `/graduates/me`                  | `GRADUATE_CANDIDATE`, `MENTEE_GRADUATE` | Own application; change it             |
+| POST   | `/graduates/me/submit`             | same                            | Submit the application for review              |
+| POST   | `/graduates/me/documents`          | same                            | Upload a document                              |
+| DELETE | `/graduates/me/documents/{document_id}` | same                       | Delete a document                              |
+| GET    | `/graduates/me/documents/{document_id}/link` | same                  | Temporary link to an own document              |
+| GET    | `/coordinator/graduate-applications` | `NGO_COORDINATOR`             | Submitted applications of graduates            |
+| GET    | `/coordinator/graduate-applications/{application_id}` | `NGO_COORDINATOR` | One application and its documents         |
+| GET    | `/coordinator/graduate-applications/{application_id}/documents/{document_id}/link` | `NGO_COORDINATOR` | Temporary link to a document |
+| POST   | `/coordinator/graduate-applications/{application_id}/decision` | `NGO_COORDINATOR` | Approve or reject            |
 | GET    | `/users/{user_id}`                 | Self, coordinator, admin (see below) | Account data of a user                    |
 | GET    | `/health`                          | Anyone                          | Service and database status                    |
 
@@ -276,6 +287,32 @@ Why consent is needed: the Law on Personal Data (No. 94-V, articles 7 and 8) req
 legal representative. The child's own consent is required when a mentor is assigned (Order No. 97, paragraph 17), so it
 belongs to pairs. Checked on 27 December 2026; it is not legal advice.
 
+### Registration of graduates (`/api/v1/graduates`)
+
+Graduates of orphanages and boarding schools aged 18–23 register themselves and prove their stay in an institution:
+
+```text
+register → DRAFT → (documents, corrections) → submit → PENDING → APPROVED
+                                                  ↑         ↓
+                                                  └──── REJECTED (with a comment)
+```
+
+`POST /graduates/register` (JSON): `email`, `password`, `first_name`, `last_name`, optional `patronymic`, `birth_date`,
+`phone`, `city`, `institution_name`, `graduation_year` and `personal_data_consent` (must be `true`; the time and the
+version of the text are saved). Someone under 18 gets `422` and an explanation: only staff of the institution can
+register them.
+
+- **Documents.** At least one of `INSTITUTION_CERTIFICATE`, `GUARDIANSHIP_DOCUMENT` or `SCHOOL_LEAVING_CERTIFICATE`; PDF,
+  JPG or PNG up to 10 MB, 10 files at most. IIN and identity documents are not collected. The list is a decision of this
+  project, not a legal requirement.
+- **Role.** `GRADUATE_CANDIDATE` until the approval, then `MENTEE_GRADUATE`. The new role is in the access token after the
+  next sign-in; this service always reads the role from the database.
+- **Decision.** `{"decision": "APPROVED"}` adds the graduate to the coordinator's NGO.
+  `{"decision": "REJECTED", "comment": "..."}` needs a comment; the graduate can then correct the application and submit it
+  again. Who decided and when is saved, but only for the last decision. `409` if the application is not `PENDING`.
+- **Access.** Every coordinator sees `PENDING` and `REJECTED` applications. After the approval only coordinators of the
+  graduate's NGO see them. Drafts are visible only to the graduate.
+
 ### POST /api/v1/mentors/me/documents
 
 `multipart/form-data` with two fields:
@@ -390,11 +427,10 @@ Other errors use `{"detail": "<message>"}` with the status codes `401` (not sign
 
 - Resetting the administrator's password and adding more administrators
 - Correcting a child's data after registration, and moving a child who turns 18 to the graduate role
-- Self-registration of graduates aged 18 and over
 - Consents and the agreement needed for a minor's pair (FR-13); pairs do not exist yet
 - Moving a user to another organisation, and editing organisations
 - Email confirmation and password reset (FR-14)
 - Sign-in throttling / account lockout (NFR-01)
 - Refresh tokens
-- Coordinator review: verifying documents, approving or rejecting applications, notifications (FR-04)
+- Coordinator review of mentor applications (FR-04), and notifications about decisions (FR-12)
 - Audit log of views of mentors' documents and of administrator actions (NFR-02, FR-19), and a way to read the log

@@ -45,7 +45,7 @@ Traefik is the single public entry point. It terminates TLS, routes requests to 
 
 This service manages registration, login, JWT tokens, role-based access control, organisations, consent records, mentor applications, document uploads, and coordinator approval or rejection of applications.
 
-Mentors do not belong to an organisation, so any coordinator can review any mentor application. Minor mentees are registered only by orphanage or boarding school staff (FR-02).
+Mentors do not belong to an organisation, so any coordinator can review any mentor application. Minor mentees are registered only by orphanage or boarding school staff (FR-02). Graduates aged 18–23 register themselves with proof of their stay in an institution, and any coordinator can review the application.
 
 ### Matching & Pairs (`matching-pairs/`)
 
