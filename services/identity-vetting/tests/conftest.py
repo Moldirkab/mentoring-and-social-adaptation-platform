@@ -15,17 +15,18 @@ TEST_DATABASE_URL = os.environ.get(
 # Must be set before the app is imported, because the engine is created on import.
 os.environ["DATABASE_URL"] = TEST_DATABASE_URL
 os.environ["STORAGE_BACKEND"] = "local"  # MinIO is tested separately in test_minio_storage.py
+os.environ["CORS_ORIGINS"] = "http://localhost:3000"
 os.environ.setdefault("JWT_SECRET", "test-secret-not-for-production-use-only")
 
 import pytest  # noqa: E402
 from alembic import command  # noqa: E402
 from alembic.config import Config  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
-from sqlalchemy import text  # noqa: E402
+from sqlalchemy import select, text  # noqa: E402
 
 from app.db import Base, SessionLocal, engine  # noqa: E402
 from app.main import app  # noqa: E402
-from app.models import Organisation, OrganisationType, Role, User  # noqa: E402
+from app.models import ApplicationStatus, MentorApplication, Organisation, OrganisationType, Role, User  # noqa: E402
 from app.security import hash_password  # noqa: E402
 from app.storage import LocalStorage, get_storage  # noqa: E402
 
@@ -163,6 +164,7 @@ def registration_payload():
             "interests": ["programming", "football"],
             "meeting_format": "BOTH",
             "availability": "Weekday evenings and Saturday mornings",
+            "personal_data_consent": True,
         }
         payload.update(overrides)
         return payload
@@ -185,6 +187,14 @@ def applicant(client, registration_payload):
 @pytest.fixture
 def married_applicant(client, registration_payload):
     return _register(client, registration_payload(email="married.mentor@example.org", marital_status="MARRIED"))
+
+
+def set_status(applicant_id: str, status: ApplicationStatus) -> None:
+    """Set the status directly, for tests that are not about submitting."""
+    with SessionLocal() as session:
+        application = session.scalar(select(MentorApplication).where(MentorApplication.mentor_id == applicant_id))
+        application.status = status
+        session.commit()
 
 
 def _register(client: TestClient, payload: dict) -> dict:

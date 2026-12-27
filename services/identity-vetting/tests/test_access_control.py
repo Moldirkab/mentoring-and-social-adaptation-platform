@@ -5,8 +5,8 @@ import jwt
 import pytest
 
 from app.config import get_settings
-from app.models import Role
-from tests.conftest import login
+from app.models import ApplicationStatus, Role
+from tests.conftest import login, set_status
 
 APPLICATIONS = "/api/v1/coordinator/mentor-applications"
 
@@ -31,8 +31,9 @@ def test_unauthenticated_request_is_rejected(client):
 
 
 def test_every_coordinator_sees_all_mentor_applications(client, org, other_org, make_user, registration_payload):
-    client.post("/api/v1/mentors/register", json=registration_payload(email="first@example.org"))
-    client.post("/api/v1/mentors/register", json=registration_payload(email="second@example.org"))
+    for email in ("first@example.org", "second@example.org"):
+        user_id = client.post("/api/v1/mentors/register", json=registration_payload(email=email)).json()["user_id"]
+        set_status(user_id, ApplicationStatus.PENDING)
     make_user(Role.NGO_COORDINATOR, org, "coordinator.almaty@example.org")
     make_user(Role.NGO_COORDINATOR, other_org, "coordinator.astana@example.org")
 
@@ -46,6 +47,7 @@ def test_every_coordinator_sees_all_mentor_applications(client, org, other_org, 
 
 
 def test_coordinator_can_filter_by_status(client, org, make_user, applicant):
+    set_status(applicant["id"], ApplicationStatus.PENDING)
     make_user(Role.NGO_COORDINATOR, org, "coordinator@example.org")
     headers = login(client, "coordinator@example.org")
 
@@ -85,6 +87,7 @@ def test_coordinator_reads_mentee_of_own_organisation_only(client, org, other_or
 
 
 def test_any_coordinator_can_read_a_mentor_applicant(client, org, other_org, make_user, applicant):
+    set_status(applicant["id"], ApplicationStatus.PENDING)
     make_user(Role.NGO_COORDINATOR, org, "coordinator.almaty@example.org")
     make_user(Role.NGO_COORDINATOR, other_org, "coordinator.astana@example.org")
 

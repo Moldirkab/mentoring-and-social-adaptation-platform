@@ -108,6 +108,7 @@ development values. To run the API, the seed script or Alembic without Docker, f
 | `JWT_EXPIRE_MINUTES` | `15`                                                                    | Access token lifetime (NFR-01)        |
 | `TEMPORARY_PASSWORD_HOURS` | `72`                                                              | Lifetime of a temporary password      |
 | `MAX_UPLOAD_MB`      | `10`                                                                    | Maximum document size (NFR-16)        |
+| `CORS_ORIGINS`       | empty (`http://localhost:3000` in Docker Compose)                       | Web clients that may call the API from a browser, separated by commas |
 | `STORAGE_BACKEND`    | `local` (`minio` in Docker Compose)                                     | Where documents are stored            |
 | `STORAGE_DIR`        | `./storage`                                                             | Private folder of the `local` backend |
 | `MINIO_ENDPOINT`     | `localhost:9000`                                                        | Storage address used by the service   |
@@ -124,14 +125,17 @@ The full, always up-to-date description is the generated OpenAPI specification a
 
 | Method | Path                               | Who can call it                 | Purpose                                        |
 | ------ | ---------------------------------- | ------------------------------- | ---------------------------------------------- |
-| POST   | `/mentors/register`                | Anyone                          | Register as a mentor applicant                 |
+| POST   | `/mentors/register`                | Anyone                          | Create an account and a draft application      |
 | POST   | `/auth/login`                      | Anyone                          | Sign in and get an access token                |
 | POST   | `/auth/change-password`            | Any signed-in user              | Change own password                            |
 | GET    | `/mentors/me`                      | `MENTOR_CANDIDATE`, `MENTOR`    | Own profile, application status and documents  |
+| PUT    | `/mentors/me`                      | `MENTOR_CANDIDATE`, `MENTOR`    | Change the answers of a draft                  |
+| POST   | `/mentors/me/submit`               | `MENTOR_CANDIDATE`, `MENTOR`    | Submit the draft for review                    |
 | POST   | `/mentors/me/documents`            | `MENTOR_CANDIDATE`, `MENTOR`    | Upload an application document                 |
 | GET    | `/mentors/me/documents`            | `MENTOR_CANDIDATE`, `MENTOR`    | List own documents                             |
 | GET    | `/mentors/me/documents/{document_id}/link` | `MENTOR_CANDIDATE`, `MENTOR` | Temporary link to an own document         |
-| GET    | `/coordinator/mentor-applications` | `NGO_COORDINATOR`               | All mentor applications                        |
+| DELETE | `/mentors/me/documents/{document_id}` | `MENTOR_CANDIDATE`, `MENTOR` | Delete a document from a draft                 |
+| GET    | `/coordinator/mentor-applications` | `NGO_COORDINATOR`               | All submitted mentor applications              |
 | GET    | `/coordinator/mentor-applications/{application_id}/documents` | `NGO_COORDINATOR` | Documents of an application       |
 | GET    | `/coordinator/mentor-applications/{application_id}/documents/{document_id}/link` | `NGO_COORDINATOR` | Temporary link to a document |
 | POST, GET | `/admin/organisations`          | `SYSTEM_ADMIN`                  | Add or list organisations                      |
@@ -147,7 +151,15 @@ The full, always up-to-date description is the generated OpenAPI specification a
 ### POST /api/v1/mentors/register
 
 Creates the account (role `MENTOR_CANDIDATE`), the mentor profile and an application with status
-`PENDING`. The role becomes `MENTOR` only after a coordinator approves the application (not yet implemented).
+`DRAFT`. The applicant then signs in, uploads the documents and submits the application:
+
+```text
+register → DRAFT → (documents, corrections) → submit → PENDING → APPROVED / REJECTED, later SUSPENDED
+```
+
+A draft can be changed only by its applicant, and coordinators cannot see it. After submission the answers and
+documents are locked. The role becomes `MENTOR` only after a coordinator approves the application (not yet
+implemented). Applications created before drafts existed keep their status.
 
 Mentors do not belong to an organisation, so any coordinator can review and approve any mentor.
 
@@ -166,11 +178,14 @@ Request body (JSON):
 | `is_citizen_kz`         | boolean                          | Must be `true`                                            |
 | `is_permanent_resident` | boolean                          | Must be `true`                                            |
 | `marital_status`        | `MARRIED` \| `NOT_MARRIED`        | Spouse documents are accepted only if `MARRIED`           |
+| `separated_from_spouse` | boolean, optional                | `true` only if `MARRIED`; the spouse's consent is then not required |
 | `motivation`            | string                           | 20–2000 characters                                        |
 | `experience`            | string, optional                 | Up to 2000 characters                                     |
+| `education_and_skills`  | string, optional                 | Education, profession and skills; up to 1000 characters   |
 | `interests`             | list of strings                  | 1–20 items, each up to 50 characters                      |
 | `meeting_format`        | `ONLINE` \| `OFFLINE` \| `BOTH`   |                                                           |
 | `availability`          | string                           | 1–500 characters                                          |
+| `personal_data_consent` | boolean                          | Must be `true`; the time and the version of the consent text are saved |
 
 Unknown fields (for example `role`, `status` or `organisation_id`) are rejected.
 
@@ -182,7 +197,7 @@ Response `201 Created`:
   "application_id": "3987d8f3-ad48-43a2-9342-3bb9ff0cbc95",
   "email": "demo.mentor@example.org",
   "role": "MENTOR_CANDIDATE",
-  "status": "PENDING"
+  "status": "DRAFT"
 }
 ```
 
@@ -235,17 +250,28 @@ organisation or one of the wrong type, `404` if the ID does not belong to an acc
 | `SPOUSE`    | `SPOUSE_CONSENT`, `SPOUSE_HEALTH_CERTIFICATE`, `SPOUSE_NARCOLOGY_CERTIFICATE`, `SPOUSE_PSYCHIATRIC_CERTIFICATE`, `SPOUSE_CRIMINAL_RECORD_CERTIFICATE` (only if the applicant is `MARRIED`) |
 
 Returns `201` with the document metadata, including `owner`, which shows whether the document is about
-the applicant or their spouse. Errors: `409` if the application is no longer `PENDING`, `413` if the
+the applicant or their spouse. Errors: `409` if the application has been submitted, `413` if the
 file is too large, `415` if it is not a PDF/JPG/PNG, `422` for an empty file, an unknown type, or a
 spouse document from an applicant who is not married, `503` if the document storage is not available.
 
 Uploading a document never changes the application status.
 
-### GET /api/v1/mentors/me
+`DELETE /api/v1/mentors/me/documents/{document_id}` deletes the file and its record from a draft (`204`).
 
-Returns the applicant's profile, `status`, `documents` and `missing_documents`: the expected types that
-are not uploaded yet. Spouse types are listed only for married applicants. The list is informational; it
-does not block or approve anything.
+### GET and PUT /api/v1/mentors/me
+
+`GET` returns the applicant's profile, `status`, `documents` and `missing_documents`: the required types that
+are not uploaded yet. Spouse types are listed only for married applicants.
+
+`PUT` replaces the answers of a draft. The body is the same as for registration, without `email`, `password` and
+`personal_data_consent`. If the applicant is no longer `MARRIED`, the spouse's documents are deleted, because they
+are another person's sensitive data and are not needed any more.
+
+### POST /api/v1/mentors/me/submit
+
+No body. Changes the status from `DRAFT` to `PENDING` and saves the time. Errors: `422` with one error per missing
+document, `409` if the application has already been submitted. The application is locked during changes and
+submission, so it cannot be submitted twice or change halfway.
 
 ### Document storage and links
 
@@ -254,6 +280,8 @@ Files are stored through the `Storage` interface (`app/storage/base.py`). Docker
 so the link endpoints return `501`.
 
 - The bucket is created at startup and any public access policy is removed from it.
+- Both link endpoints accept `?disposition=inline` (show the PDF, JPG or PNG in the browser) or
+  `?disposition=attachment` (download it, the default). The choice is part of the signature.
 - The link endpoints return `{"url": "...", "expires_in": 300}`. The API checks who is asking before it
   creates a link. The link itself works without signing in until it expires, so do not share or log it.
 - The database stores only the storage key and the file's metadata.
@@ -287,16 +315,17 @@ Known differences and open points:
 - **Spouse narcology and psychiatric records.** The Order does not say clearly whether they are required for
   the spouse. They are supported as a project decision.
 - **Spouse's consent has an exception.** It is not required if the spouses have ended family relations or have
-  lived apart for more than a year. The service does not record this, so `SPOUSE_CONSENT` still appears in
-  `missing_documents` for these applicants, and the coordinator has to judge it.
+  lived apart for more than a year. The applicant states this with `separated_from_spouse`; the coordinator
+  should check it. The spouse's certificates are still required.
+- **Abandoned drafts.** They are not deleted automatically yet, although they can contain sensitive documents.
 - **Training certificate.** It is required later, after the housing inspection (paragraphs 12–13), so it is not
   one of these document types.
 
 ### GET /api/v1/coordinator/mentor-applications
 
 Optional query parameter `status` (`PENDING`, `APPROVED`, `REJECTED`, `SUSPENDED`). Returns all
-mentor applications (every coordinator sees every application), with the applicant's name, city,
-meeting format, status and number of uploaded documents.
+submitted mentor applications (every coordinator sees every one), with the applicant's name, city,
+meeting format, status, submission time and number of uploaded documents. Drafts are never returned.
 
 ### Error format
 

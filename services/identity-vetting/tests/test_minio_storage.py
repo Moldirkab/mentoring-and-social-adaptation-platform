@@ -65,6 +65,16 @@ def test_signed_link_opens_the_file(minio, key):
     assert response.headers["content-disposition"].startswith("attachment; filename*=UTF-8''%D0%A1")
 
 
+def test_inline_link_shows_the_file_and_cannot_be_changed(minio, key):
+    link = minio.signed_url(key, "Справка 1.pdf", "application/pdf", 60, inline=True)
+    response = httpx.get(link)
+    assert response.status_code == 200
+    assert response.headers["content-type"] == "application/pdf"
+    assert response.headers["content-disposition"].startswith("inline; filename*=UTF-8''%D0%A1")
+    assert response.headers["x-content-type-options"] == "nosniff"
+    assert httpx.get(link.replace("inline", "attachment")).status_code == 403
+
+
 def test_unsigned_changed_and_expired_links_are_refused(minio, key):
     link = minio.signed_url(key, "a.pdf", "application/pdf", 60)
     assert httpx.get(link.split("?")[0]).status_code == 403

@@ -106,13 +106,17 @@ class MinioStorage(Storage):
         except (MinioException, HTTPError) as exc:
             raise StorageUnavailableError("Document storage is not available") from exc
 
-    def signed_url(self, key: str, filename: str, content_type: str, expires_seconds: int) -> str:
+    def signed_url(
+        self, key: str, filename: str, content_type: str, expires_seconds: int, inline: bool = False
+    ) -> str:
+        # Both headers are part of the signature, so the holder of a link cannot change them.
+        disposition = "inline" if inline else "attachment"
         return self._link_client.presigned_get_object(
             self.bucket,
             key,
             expires=timedelta(seconds=expires_seconds),
             response_headers={
                 "response-content-type": content_type,
-                "response-content-disposition": f"attachment; filename*=UTF-8''{quote(filename, safe='')}",
+                "response-content-disposition": f"{disposition}; filename*=UTF-8''{quote(filename, safe='')}",
             },
         )

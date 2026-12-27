@@ -3,6 +3,8 @@
 Callers must check that the user may see the document before calling create_link.
 """
 
+from typing import Literal
+
 from fastapi import HTTPException, Response, status
 
 from app.config import get_settings
@@ -10,14 +12,26 @@ from app.models import MentorDocument
 from app.schemas import DocumentLink
 from app.storage import LinksNotSupportedError, Storage, StorageUnavailableError
 
+# "inline" shows the file in the browser, "attachment" downloads it.
+Disposition = Literal["attachment", "inline"]
 
-def create_link(document: MentorDocument, storage: Storage, response: Response) -> DocumentLink:
+# Types that browsers show without running any code from the file. Everything else is downloaded.
+_PREVIEWABLE = {"application/pdf", "image/jpeg", "image/png"}
+
+
+def create_link(
+    document: MentorDocument, storage: Storage, response: Response, disposition: Disposition = "attachment"
+) -> DocumentLink:
     expires_in = get_settings().document_link_seconds
     try:
         if not storage.exists(document.storage_key):
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="The file is not in the storage")
         url = storage.signed_url(
-            document.storage_key, document.original_filename, document.content_type, expires_in
+            document.storage_key,
+            document.original_filename,
+            document.content_type,
+            expires_in,
+            inline=disposition == "inline" and document.content_type in _PREVIEWABLE,
         )
     except StorageUnavailableError:
         raise storage_unavailable()
