@@ -1,5 +1,6 @@
 import { useRef, useState, type DragEvent } from 'react';
-import { mentorErrorCode, mentorErrorKey, useMentorApi } from '../../api/mentorApi';
+import { errorCode } from '../../api/client';
+import { mentorErrorKey, useMentorApi } from '../../api/mentorApi';
 import type { DocumentType, MentorDocument } from '../../api/mentorTypes';
 import { useI18n, type MessageKey } from '../../i18n/I18nProvider';
 import { CloudIcon, FileIcon } from '../Illustrations';
@@ -42,7 +43,7 @@ interface Props {
   onStale: (error: unknown) => void;
 }
 
-const isStale = (e: unknown) => ['session_expired', 'conflict'].includes(mentorErrorCode(e));
+const isStale = (e: unknown) => ['session_expired', 'conflict'].includes(errorCode(e));
 
 /** One document of the application: its file with actions, or an upload area. */
 export function DocumentCard({ type, documents, required, editable, highlighted, onUploaded, onDeleted, onBusy, onStale }: Props) {
@@ -90,7 +91,7 @@ export function DocumentCard({ type, documents, required, editable, highlighted,
       doc ??= await api.uploadDocument(type, file, (progress) => setSelected((s) => s && { ...s, progress }));
     } catch (e) {
       if (isStale(e)) onStale(e);
-      const code = mentorErrorCode(e);
+      const code = errorCode(e);
       const rejected = ['validation', 'file_type', 'file_too_large'].includes(code);
       setSelected({ file, replaces: old, progress: null, error: code === 'validation' ? 'documents.rejected' : mentorErrorKey(e), canRetry: !rejected });
       return;
@@ -103,7 +104,7 @@ export function DocumentCard({ type, documents, required, editable, highlighted,
         onDeleted(old);
       } catch (e) {
         if (isStale(e)) onStale(e);
-        else if (mentorErrorCode(e) === 'not_found') onDeleted(old);
+        else if (errorCode(e) === 'not_found') onDeleted(old);
         else setError({ key: 'documents.oldFileLeft' });
       }
     }
@@ -131,7 +132,7 @@ export function DocumentCard({ type, documents, required, editable, highlighted,
         onDeleted(doc);
       } catch (e) {
         if (isStale(e)) onStale(e);
-        else if (mentorErrorCode(e) === 'not_found') onDeleted(doc);
+        else if (errorCode(e) === 'not_found') onDeleted(doc);
         else setError({ key: mentorErrorKey(e) });
       }
     });

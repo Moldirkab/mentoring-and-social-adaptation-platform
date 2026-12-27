@@ -1,4 +1,5 @@
-import { Link, Outlet } from 'react-router-dom';
+import { Link, Outlet, useLocation, useNavigate } from 'react-router-dom';
+import { useAuth, useMentorApi } from '../api/mentorApi';
 import { useI18n } from '../i18n/I18nProvider';
 import { Star } from './Illustrations';
 import { LanguageSwitcher } from './LanguageSwitcher';
@@ -7,6 +8,16 @@ import { Starfield } from './Starfield';
 /** Shared shell: header with the brand and language menu, page content and footer. */
 export function Layout() {
   const { t } = useI18n();
+  const api = useMentorApi();
+  const { session } = useAuth();
+  const navigate = useNavigate();
+  const { pathname } = useLocation();
+
+  const signOut = () => {
+    navigate('/login');
+    api.signOut();
+  };
+
   return (
     <div className="app">
       <Starfield />
@@ -19,6 +30,8 @@ export function Layout() {
           </Link>
           <div className="topbar-tools">
             <LanguageSwitcher />
+            {session && <button type="button" className="lang-button" onClick={signOut}>{t('auth.signOut')}</button>}
+            {!session && pathname !== '/login' && <Link to="/login" className="lang-button topbar-link">{t('auth.signIn')}</Link>}
           </div>
         </div>
       </header>

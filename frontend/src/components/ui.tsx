@@ -1,6 +1,6 @@
 import {
-  useEffect, useId, useRef, type ButtonHTMLAttributes, type ReactNode, type InputHTMLAttributes,
-  type TextareaHTMLAttributes, type SelectHTMLAttributes,
+  useEffect, useId, useRef, useState, type ButtonHTMLAttributes, type ReactNode, type InputHTMLAttributes,
+  type KeyboardEvent, type TextareaHTMLAttributes, type SelectHTMLAttributes,
 } from 'react';
 import { createPortal } from 'react-dom';
 import { useI18n } from '../i18n/I18nProvider';
@@ -50,6 +50,24 @@ export function TextField({ label, error, hint, ...rest }: InputHTMLAttributes<H
   return (
     <FieldShell label={label} error={error} hint={hint} required={rest.required}>
       {({ id, describedBy }) => <input id={id} aria-describedby={describedBy} aria-invalid={!!error || undefined} className="input" {...rest} />}
+    </FieldShell>
+  );
+}
+
+/** Password with a button that shows what was typed. */
+export function PasswordField({ label, error, hint, ...rest }: Omit<InputHTMLAttributes<HTMLInputElement>, 'type'> & { label: string; error?: string; hint?: string }) {
+  const { t } = useI18n();
+  const [visible, setVisible] = useState(false);
+  return (
+    <FieldShell label={label} error={error} hint={hint} required={rest.required}>
+      {({ id, describedBy }) => (
+        <div className="password">
+          <input id={id} aria-describedby={describedBy} aria-invalid={!!error || undefined} className="input" autoCapitalize="none" spellCheck={false} {...rest} type={visible ? 'text' : 'password'} />
+          <button type="button" className="password-toggle" aria-controls={id} aria-label={`${t(visible ? 'auth.hidePassword' : 'auth.showPassword')}: ${label}`} onClick={() => setVisible((v) => !v)}>
+            {t(visible ? 'auth.hidePassword' : 'auth.showPassword')}
+          </button>
+        </div>
+      )}
     </FieldShell>
   );
 }
@@ -117,6 +135,41 @@ export function ProgressBar({ value, label }: { value: number; label: string }) 
   );
 }
 
+// ---------- tabs ----------
+
+export function Tabs<T extends string>({ tabs, value, onChange, label }: { tabs: { id: T; label: string }[]; value: T; onChange: (id: T) => void; label: string }) {
+  const refs = useRef<(HTMLButtonElement | null)[]>([]);
+  const onKey = (e: KeyboardEvent<HTMLButtonElement>, index: number) => {
+    const dir = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0;
+    if (!dir) return;
+    e.preventDefault();
+    const next = (index + dir + tabs.length) % tabs.length;
+    onChange(tabs[next].id);
+    refs.current[next]?.focus();
+  };
+  return (
+    <div className="tabs" role="tablist" aria-label={label}>
+      {tabs.map((tab, i) => (
+        <button
+          key={tab.id}
+          ref={(el) => { refs.current[i] = el; }}
+          role="tab"
+          type="button"
+          id={`tab-${tab.id}`}
+          aria-selected={tab.id === value}
+          aria-controls="tab-panel"
+          tabIndex={tab.id === value ? 0 : -1}
+          className="tab"
+          onClick={() => onChange(tab.id)}
+          onKeyDown={(e) => onKey(e, i)}
+        >
+          {tab.label}
+        </button>
+      ))}
+    </div>
+  );
+}
+
 // ---------- modal ----------
 
 export function Modal({
@@ -133,7 +186,7 @@ export function Modal({
     const previous = document.activeElement as HTMLElement | null;
     const first = panel.current?.querySelector<HTMLElement>('[data-autofocus], input, textarea, select, button:not(.modal-close)');
     (first ?? panel.current)?.focus();
-    const onKey = (e: KeyboardEvent) => {
+    const onKey = (e: globalThis.KeyboardEvent) => {
       if (e.key === 'Escape') {
         e.stopPropagation();
         onCloseRef.current();

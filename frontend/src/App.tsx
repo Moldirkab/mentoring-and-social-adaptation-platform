@@ -1,11 +1,17 @@
 import { useEffect } from 'react';
-import { Navigate, Route, Routes, useLocation } from 'react-router-dom';
+import { Route, Routes, useLocation } from 'react-router-dom';
 import { Layout } from './components/Layout';
 import { useI18n, type MessageKey } from './i18n/I18nProvider';
-import { ApplyPage } from './pages/ApplyPage';
+import { ApplyRoute, HomeRedirect, Protected } from './components/routes';
+import { GraduatePage } from './pages/GraduatePage';
+import { HomePage } from './pages/HomePage';
+import { LoginPage } from './pages/LoginPage';
 import { NotFoundPage } from './pages/NotFoundPage';
+import { SetPasswordPage } from './pages/SetPasswordPage';
 
-const TITLES: Record<string, MessageKey> = { '/apply': 'apply.title' };
+const TITLES: Record<string, MessageKey> = {
+  '/apply': 'apply.title', '/graduates': 'graduate.title', '/login': 'auth.title', '/set-password': 'auth.setPasswordTitle', '/home': 'home.title',
+};
 
 /** Updates the document title and moves focus to the page heading after navigation. */
 function RouteEffects() {
@@ -33,9 +39,12 @@ export function App() {
       <RouteEffects />
       <Routes>
         <Route element={<Layout />}>
-          {/* Mentor registration is the only page so far. */}
-          <Route path="/" element={<Navigate to="/apply" replace />} />
-          <Route path="/apply" element={<ApplyPage />} />
+          <Route path="/" element={<HomeRedirect />} />
+          <Route path="/login" element={<LoginPage />} />
+          <Route path="/set-password" element={<SetPasswordPage />} />
+          <Route path="/apply" element={<ApplyRoute />} />
+          <Route path="/graduates" element={<GraduatePage />} />
+          <Route path="/home" element={<Protected><HomePage /></Protected>} />
           <Route path="*" element={<NotFoundPage />} />
         </Route>
       </Routes>

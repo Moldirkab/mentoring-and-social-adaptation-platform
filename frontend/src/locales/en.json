@@ -1,5 +1,6 @@
 {
   "app.name": "Guiding Star",
+  "app.tagline": "A mentoring and social adaptation platform for young people in and leaving residential care",
   "app.testBadge": "Test version.",
   "app.testBanner": "Your data and files are sent to the server. Use only fake data while testing.",
 
@@ -23,9 +24,12 @@
 
   "common.yes": "Yes",
   "common.no": "No",
+  "common.loading": "Loading…",
 
   "errors.invalidCredentials": "Incorrect email or password.",
   "errors.notFound": "The record was not found. It may have been deleted.",
+  "errors.temporaryPasswordExpired": "Your temporary password has expired. Ask the person who created your account for a new one.",
+  "errors.unavailable": "The service is not available. Check your connection and try again.",
 
   "validation.required": "Please fill in this field.",
   "validation.email": "Enter an email like name@example.kz.",
@@ -49,6 +53,9 @@
   "validation.fileEmpty": "The file is empty. Choose another file.",
   "validation.confirm": "Confirm that everything is correct.",
   "validation.documentsRequired": "Upload all required documents to continue.",
+  "validation.adminPassword": "Use 12 to 128 characters with at least one Latin letter and one digit.",
+  "validation.samePassword": "The new password must be different from the temporary one.",
+  "validation.wrongPassword": "The temporary password is incorrect.",
 
   "fields.email": "Email",
   "fields.password": "Password",
@@ -77,6 +84,11 @@
   "fields.passwordHint": "From 8 characters, with a Latin letter and a digit.",
   "fields.education": "Education, profession and skills",
   "fields.educationOptional": "Education, profession and skills (optional)",
+  "fields.login": "Email or username",
+  "fields.temporaryPassword": "Temporary password",
+  "fields.newPassword": "New password",
+  "fields.newPasswordRepeat": "Repeat new password",
+  "fields.adminPasswordHint": "From 12 characters, with a Latin letter and a digit.",
 
   "city.almaty": "Almaty",
   "city.astana": "Astana",
@@ -120,6 +132,22 @@
 
   "auth.signIn": "Sign in",
   "auth.signOut": "Sign out",
+  "auth.title": "Sign in",
+  "auth.showPassword": "Show",
+  "auth.hidePassword": "Hide",
+  "auth.help": "Did you forget your password? If someone created the account for you, ask them for a new temporary password.",
+  "auth.register": "Register",
+  "auth.becomeMentor": "Become a mentor",
+  "auth.registerMentorTitle": "I want to become a mentor",
+  "auth.registerMentorText": "Fill in the application and upload your documents. A coordinator will review them.",
+  "auth.registerMentorLink": "Start the application",
+  "auth.graduate": "I am a graduate",
+  "auth.registerGraduateText": "For graduates of orphanages and boarding schools aged 18 or older who are looking for a mentor.",
+  "auth.registerGraduateLink": "Register as a graduate",
+  "auth.registerOthers": "Accounts for children, institution staff and coordinators are created for them. If you received a temporary password, choose \"Sign in\".",
+  "auth.setPasswordTitle": "Set your password",
+  "auth.setPasswordSubtitle": "You signed in with a temporary password. Choose your own to continue.",
+  "auth.savePassword": "Save password",
 
   "apply.title": "Mentor application",
   "apply.subtitle": "Fill in the form, upload your documents and submit the application. A coordinator reviews every application.",
@@ -230,5 +258,21 @@
   "notFound.text": "Page not found. The link may be out of date.",
   "notFound.forbiddenTitle": "Section not available",
   "notFound.forbiddenText": "This section is meant for a different role.",
-  "notFound.home": "Go to home"
+  "notFound.home": "Go to home",
+
+  "graduate.title": "Graduate registration",
+  "graduate.soon": "Online registration for graduates is not open yet. It will appear on this page.",
+
+  "home.title": "Welcome!",
+  "home.text": "You are signed in. The pages for your role are not ready yet; they will appear here.",
+
+  "role.MENTEE_MINOR": "Mentee",
+  "role.MENTEE_GRADUATE": "Graduate",
+  "role.GRADUATE_CANDIDATE": "Graduate, application not approved yet",
+  "role.MENTOR_CANDIDATE": "Mentor applicant",
+  "role.MENTOR": "Mentor",
+  "role.NGO_COORDINATOR": "Coordinator",
+  "role.ORPHANAGE_STAFF": "Orphanage or boarding school staff",
+  "role.GUARDIANSHIP_OFFICER": "Guardianship officer",
+  "role.SYSTEM_ADMIN": "Administrator"
 }
