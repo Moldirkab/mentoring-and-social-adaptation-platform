@@ -14,6 +14,7 @@ class Settings(BaseSettings):
     jwt_secret: str  # required: no default, so the service cannot start with a publicly known secret
     jwt_algorithm: str = "HS256"
     jwt_expire_minutes: int = 15
+    temporary_password_hours: int = Field(default=72, ge=1)
     max_upload_mb: int = 10
 
     storage_backend: Literal["local", "minio"] = "local"

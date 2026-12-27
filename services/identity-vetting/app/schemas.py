@@ -169,6 +169,88 @@ class TokenResponse(BaseModel):
     access_token: str
     token_type: str = "bearer"
     expires_in: int
+    must_change_password: bool = Field(
+        description="If true, only POST /auth/change-password works until the user sets a new password"
+    )
+
+
+class ChangePasswordRequest(BaseModel):
+    model_config = ConfigDict(str_strip_whitespace=True, extra="forbid")
+
+    current_password: str = Field(min_length=1, max_length=PASSWORD_MAX_LENGTH)
+    new_password: str = Field(min_length=PASSWORD_MIN_LENGTH, max_length=PASSWORD_MAX_LENGTH)
+
+    @field_validator("new_password")
+    @classmethod
+    def password_strength(cls, value: str) -> str:
+        return check_password_strength(value)
+
+
+class OrganisationCreate(BaseModel):
+    model_config = ConfigDict(str_strip_whitespace=True, extra="forbid")
+
+    name: str = Field(min_length=1, max_length=200)
+    city: ShortText
+
+
+class OrganisationOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: uuid.UUID
+    name: str
+    city: str
+    created_at: datetime
+
+
+class CoordinatorCreate(BaseModel):
+    """There is no role or password field: the server sets both."""
+
+    model_config = ConfigDict(str_strip_whitespace=True, extra="forbid")
+
+    email: EmailStr
+    first_name: ShortText
+    last_name: ShortText
+    patronymic: str | None = Field(default=None, max_length=100)
+    organisation_id: uuid.UUID
+
+    @field_validator("email")
+    @classmethod
+    def normalise_email(cls, value: str) -> str:
+        return value.lower()
+
+    @field_validator("patronymic")
+    @classmethod
+    def empty_to_none(cls, value: str | None) -> str | None:
+        return value or None
+
+
+class CoordinatorOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: uuid.UUID
+    email: str
+    first_name: str
+    last_name: str
+    patronymic: str | None
+    organisation: OrganisationOut
+    is_active: bool
+    must_change_password: bool = Field(description="True until the coordinator replaces the temporary password")
+    created_at: datetime
+
+
+class CoordinatorStatusUpdate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    is_active: bool = Field(description="false suspends the account, true reactivates it")
+
+
+class TemporaryPassword(BaseModel):
+    temporary_password: str = Field(description="Shown only once. Pass it on to the coordinator privately")
+    expires_at: datetime
+
+
+class CoordinatorWithPassword(TemporaryPassword):
+    coordinator: CoordinatorOut
 
 
 class DocumentOut(BaseModel):

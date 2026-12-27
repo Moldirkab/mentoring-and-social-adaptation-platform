@@ -1,5 +1,6 @@
 """Password hashing (Argon2id) and JWT access tokens."""
 
+import secrets
 import uuid
 from datetime import datetime, timedelta, timezone
 
@@ -28,6 +29,14 @@ def verify_password(password: str, password_hash: str | None) -> bool:
     except (VerificationError, InvalidHashError):
         return False
     return matches and password_hash is not None
+
+
+# Without characters that look alike (0/O, 1/l/I), because people may type these passwords by hand.
+_TEMPORARY_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789"
+
+
+def generate_temporary_password(length: int = 16) -> str:
+    return "".join(secrets.choice(_TEMPORARY_ALPHABET) for _ in range(length))
 
 
 def create_access_token(user_id: uuid.UUID, role: str, organisation_id: uuid.UUID | None) -> str:

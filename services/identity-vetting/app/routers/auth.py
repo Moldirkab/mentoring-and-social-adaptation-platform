@@ -4,9 +4,16 @@ from sqlalchemy.orm import Session
 
 from app.config import get_settings
 from app.db import get_db
-from app.models import User
-from app.schemas import LoginRequest, TokenResponse
-from app.security import create_access_token, verify_password
+from app.dependencies import get_signed_in_user
+from app.errors import field_error
+from app.models import Role, User, utcnow
+from app.schemas import (
+    ADMIN_PASSWORD_MIN_LENGTH,
+    ChangePasswordRequest,
+    LoginRequest,
+    TokenResponse,
+)
+from app.security import create_access_token, hash_password, verify_password
 
 router = APIRouter(prefix="/api/v1/auth", tags=["auth"])
 
@@ -15,7 +22,10 @@ router = APIRouter(prefix="/api/v1/auth", tags=["auth"])
     "/login",
     response_model=TokenResponse,
     summary="Sign in with email and password",
-    responses={401: {"description": "Invalid email or password (generic message)"}},
+    responses={
+        401: {"description": "Invalid email or password (generic message)"},
+        403: {"description": "The temporary password has expired"},
+    },
 )
 def login(body: LoginRequest, db: Session = Depends(get_db)) -> TokenResponse:
     user = db.scalar(select(User).where(User.email == body.email.lower()))
@@ -24,5 +34,42 @@ def login(body: LoginRequest, db: Session = Depends(get_db)) -> TokenResponse:
         # Same message for every failure, so the response does not reveal whether the email exists.
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid email or password")
 
+    # Reached only with the correct password, so this does not reveal anything to strangers.
+    if user.must_change_password and (
+        user.temporary_password_expires_at is None or user.temporary_password_expires_at <= utcnow()
+    ):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Your temporary password has expired. Ask an administrator for a new one",
+        )
+
     token = create_access_token(user.id, user.role.value, user.organisation_id)
-    return TokenResponse(access_token=token, expires_in=get_settings().jwt_expire_minutes * 60)
+    return TokenResponse(
+        access_token=token,
+        expires_in=get_settings().jwt_expire_minutes * 60,
+        must_change_password=user.must_change_password,
+    )
+
+
+@router.post(
+    "/change-password",
+    status_code=status.HTTP_204_NO_CONTENT,
+    summary="Change my password",
+    responses={401: {"description": "Not signed in"}, 422: {"description": "Wrong current or weak new password"}},
+)
+def change_password(
+    body: ChangePasswordRequest, user: User = Depends(get_signed_in_user), db: Session = Depends(get_db)
+) -> None:
+    """Works for every role, and is the only action allowed with a temporary password."""
+    if not verify_password(body.current_password, user.password_hash):
+        raise field_error("current_password", "The current password is wrong")
+    if body.new_password == body.current_password:
+        raise field_error("new_password", "The new password must be different from the current one")
+    if user.role == Role.SYSTEM_ADMIN and len(body.new_password) < ADMIN_PASSWORD_MIN_LENGTH:
+        raise field_error(
+            "new_password", f"Administrator passwords need at least {ADMIN_PASSWORD_MIN_LENGTH} characters"
+        )
+    user.password_hash = hash_password(body.new_password)
+    user.must_change_password = False
+    user.temporary_password_expires_at = None
+    db.commit()
