@@ -3,7 +3,8 @@
 The frontend of the platform, built with **React, TypeScript and Vite**. It works with the real backend services.
 The earlier clickable prototype with sample data is a separate application in [`prototype/`](../prototype/).
 
-**Implemented so far:** mentor registration (`/apply`) in Russian, Kazakh and English.
+**Implemented so far:** sign-in for every role (`/login`) and mentor registration (`/apply`), in Russian, Kazakh and
+English.
 
 ## Running
 
@@ -39,13 +40,24 @@ always uses port 3000 and does not start if the port is busy. If the service has
 | `npm run check:i18n` | Check the translations                     |
 | `npm run check`      | Run all checks                             |
 
+## Sign-in
+
+All roles sign in on `/login` with an email, or with a username if the account has one. A user with a temporary password
+must first set their own on `/set-password`; administrators need at least 12 characters. Then mentor applicants go to
+`/apply`, and other roles go to `/home`, a welcome page until their own pages are built.
+
+Graduates have a button to `/graduates`, which says that online registration is not open yet; the form is not built.
+
+The role is read from the access token and only decides which page is shown. The service checks the role on every request.
+A suspended account gets the same message as a wrong password, because the service does not reveal which accounts exist.
+
 ## Mentor registration
 
 The form has five steps. "Next" on step 3 creates the account with a draft application, because documents can be
 uploaded only after sign-in. The last step submits the draft for review. Applicants can sign in on the same page to
 continue a draft or see the status. If the service is not running, the page shows an error.
 
-The access token is kept only in memory, so reloading the page signs the applicant out. Answers and documents are never
+The access token is kept only in memory, so reloading the page signs the user out. Answers and documents are never
 saved in the browser.
 
 Each document needs one file. It is uploaded right after it is chosen. "Replace" deletes the old file only after the new
@@ -54,9 +66,9 @@ only for the owner of the document.
 
 ## Structure
 
-- `src/api/` — client of the Identity & Vetting service and its types
+- `src/api/` — `client.ts` sends requests and keeps the session; the other files contain endpoints and types
 - `src/pages/` — pages
-- `src/components/` — shared components; `apply/` contains the registration steps
+- `src/components/` — shared components; `routes.tsx` protects pages; `apply/` contains the registration steps
 - `src/i18n/`, `src/locales/` — language support and translations
 - `src/styles/` — global styles
 - `tests/` — tests
