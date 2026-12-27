@@ -32,6 +32,7 @@ export function Layout() {
             <nav className="nav" aria-label={t('nav.label')}>
               <NavLink to="/admin/organisations">{t('admin.organisations')}</NavLink>
               <NavLink to="/admin/coordinators">{t('admin.coordinators')}</NavLink>
+              <NavLink to="/admin/staff">{t('admin.staffNav')}</NavLink>
             </nav>
           )}
           <div className="topbar-tools">

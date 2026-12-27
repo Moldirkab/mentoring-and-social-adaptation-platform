@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { App } from '../src/App';
-import type { Coordinator, Organisation } from '../src/api/adminApi';
+import type { Account, Organisation } from '../src/api/adminApi';
 import { MentorApi, MentorApiProvider } from '../src/api/mentorApi';
 import { I18nProvider } from '../src/i18n/I18nProvider';
 
@@ -10,11 +10,12 @@ const CREATED = '2026-12-01T10:00:00Z';
 const NGO: Organisation = { id: 'o1', name: 'Demo NGO Almaty', type: 'NGO', city: 'Almaty', created_at: CREATED };
 const EMPTY_NGO: Organisation = { id: 'o2', name: 'Demo NGO Astana', type: 'NGO', city: 'Astana', created_at: CREATED };
 const ORPHANAGE: Organisation = { id: 'o3', name: 'Demo Orphanage', type: 'ORPHANAGE', city: 'Taraz', created_at: CREATED };
-const person = (id: string, first: string, change: Partial<Coordinator> = {}): Coordinator => ({
+const person = (id: string, first: string, change: Partial<Account> = {}): Account => ({
   id, email: `${first.toLowerCase()}@example.org`, first_name: first, last_name: 'Demo', patronymic: null, organisation: NGO, is_active: true, must_change_password: false, created_at: CREATED, ...change,
 });
 const AIGERIM = person('c1', 'Aigerim');
 const NURLAN = person('c2', 'Nurlan', { must_change_password: true });
+const SAULE = person('s1', 'Saule', { organisation: ORPHANAGE });
 const SENT = { email_sent: true, expires_at: '2026-12-30T13:00:00Z' };
 const NOT_SENT = { ...SENT, email_sent: false };
 
@@ -24,6 +25,7 @@ async function open(path: string, replies: Record<string, Reply | (() => Reply)>
     'POST /auth/login': [200, { access_token: `a.${btoa(JSON.stringify({ role }))}.b`, must_change_password: false }],
     'GET /admin/organisations': [200, [ORPHANAGE, EMPTY_NGO, NGO]],
     'GET /admin/coordinators': [200, [NURLAN, AIGERIM]],
+    'GET /admin/orphanage-staff': [200, [SAULE]],
     ...replies,
   };
   const fetchFn = vi.fn<typeof fetch>(async (url, init) => {
@@ -52,7 +54,7 @@ describe('organisations', () => {
     expect(names()).toEqual(['Demo NGO Almaty', 'Demo NGO Astana', 'Demo Orphanage']);
     expect(row(NGO.name).getByRole('link')).toHaveTextContent('2');
     expect(row(EMPTY_NGO.name).getByText('None')).toBeInTheDocument();
-    expect(row(ORPHANAGE.name).queryByRole('button')).not.toBeInTheDocument();
+    expect(row(ORPHANAGE.name).getByRole('link')).toHaveAttribute('href', '/admin/staff?organisation=o3');
     expect(screen.getByRole('link', { name: 'Organisations' })).toHaveAttribute('aria-current', 'page');
   });
 
@@ -111,7 +113,7 @@ describe('organisations', () => {
 describe('coordinators', () => {
   it('shows statuses and filters by the NGO from the link', async () => {
     const other = person('c3', 'Saule', { organisation: EMPTY_NGO, is_active: false });
-    await open('/admin/coordinators?ngo=o1', { 'GET /admin/coordinators': [200, [NURLAN, AIGERIM, other]] });
+    await open('/admin/coordinators?organisation=o1', { 'GET /admin/coordinators': [200, [NURLAN, AIGERIM, other]] });
     await screen.findByText('Demo Aigerim');
     expect(names()).toEqual(['Demo Aigerim', 'Demo Nurlan']);
     fireEvent.change(screen.getByLabelText('NGO'), { target: { value: '' } });
@@ -146,7 +148,7 @@ describe('coordinators', () => {
   });
 
   it('explains that the email is already used', async () => {
-    await open('/admin/coordinators?ngo=o1', { 'POST /admin/coordinators': [409] });
+    await open('/admin/coordinators?organisation=o1', { 'POST /admin/coordinators': [409] });
     await screen.findByText('Demo Aigerim');
     click('Add coordinator');
     fill(/^Last name/, 'Demo');
@@ -196,8 +198,74 @@ describe('coordinators', () => {
   });
 });
 
+describe('institution staff', () => {
+  it('lists staff of institutions only, and filters by the institution from the link', async () => {
+    const school: Organisation = { ...ORPHANAGE, id: 'o4', name: 'Demo Boarding School', type: 'BOARDING_SCHOOL' };
+    await open('/admin/staff?organisation=o3', { 'GET /admin/organisations': [200, [NGO, school, ORPHANAGE]], 'GET /admin/orphanage-staff': [200, [SAULE, person('s2', 'Marat', { organisation: school, is_active: false })]] });
+    await screen.findByText('Demo Saule');
+    expect(names()).toEqual(['Demo Saule']);
+    expect(screen.getByRole('link', { name: 'Staff' })).toHaveAttribute('aria-current', 'page');
+    expect(within(screen.getByLabelText('Institution')).getAllByRole('option').map((o) => o.textContent)).toEqual(['All institutions', 'Demo Boarding School', 'Demo Orphanage']);
+    fireEvent.change(screen.getByLabelText('Institution'), { target: { value: '' } });
+    expect(names()).toEqual(['Demo Marat', 'Demo Saule']);
+    fireEvent.click(screen.getByRole('link', { name: 'Coordinators' }));
+    expect(await screen.findByText('Demo Aigerim')).toBeInTheDocument();
+    expect(screen.queryByText('Demo Saule')).not.toBeInTheDocument();
+  });
+
+  it('creates an account, invites again and suspends', async () => {
+    const dana = person('s9', 'Dana', { organisation: ORPHANAGE, must_change_password: true });
+    const sent = await open('/admin/staff', {
+      'POST /admin/orphanage-staff': [201, { ...SENT, staff: dana }],
+      'POST /admin/orphanage-staff/s9/invitation': [200, SENT],
+      'PATCH /admin/orphanage-staff/s9': [200, { ...dana, is_active: false }],
+    });
+    await screen.findByText('Demo Saule');
+    click('Add staff member');
+    expect(inDialog().queryByRole('option', { name: NGO.name })).not.toBeInTheDocument();
+    fill(/^Institution/, 'o3');
+    fill(/^Last name/, 'Demo');
+    fill(/^First name/, 'Dana');
+    fill(/^Email/, 'dana@example.org');
+    click('Create and invite');
+    await screen.findByRole('dialog', { name: 'Invitation sent' });
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(sent('POST', '/admin/orphanage-staff')).toEqual([{ organisation_id: 'o3', last_name: 'Demo', first_name: 'Dana', patronymic: null, email: 'dana@example.org' }]);
+    expect(row('Demo Dana').getByText('Must set password')).toBeInTheDocument();
+
+    click('New invitation: Demo Dana');
+    fireEvent.click(inDialog().getByRole('button', { name: 'New invitation' }));
+    await screen.findByRole('dialog', { name: 'Invitation sent' });
+    fireEvent.keyDown(document, { key: 'Escape' });
+    click('Suspend: Demo Dana');
+    fireEvent.click(inDialog().getByRole('button', { name: 'Suspend' }));
+    await waitFor(() => expect(row('Demo Dana').getByText('Suspended')).toBeInTheDocument());
+    expect(sent('POST', '/admin/orphanage-staff/s9/invitation')).toHaveLength(1);
+  });
+
+  it('can be added from the list of organisations', async () => {
+    await open('/admin/organisations', { 'GET /admin/orphanage-staff': [200, []], 'POST /admin/orphanage-staff': [201, { ...SENT, staff: SAULE }] });
+    await screen.findByText(ORPHANAGE.name);
+    expect(row(ORPHANAGE.name).getByText('None')).toBeInTheDocument();
+    click('Add staff member: Demo Orphanage');
+    expect(inDialog().getByLabelText(/^Institution/)).toHaveValue('o3');
+    fill(/^Last name/, 'Demo');
+    fill(/^First name/, 'Saule');
+    fill(/^Email/, 'saule@example.org');
+    click('Create and invite');
+    await screen.findByRole('dialog', { name: 'Invitation sent' });
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(row(ORPHANAGE.name).getByRole('link')).toHaveTextContent('1');
+  });
+
+  it('asks for an institution first when there is none', async () => {
+    await open('/admin/staff', { 'GET /admin/organisations': [200, [NGO]], 'GET /admin/orphanage-staff': [200, []] });
+    expect(await screen.findByText(/Add an institution first/)).toBeInTheDocument();
+  });
+});
+
 describe('access and errors', () => {
-  it.each(['/admin/organisations', '/admin/coordinators'])('%s is closed for other roles', async (path) => {
+  it.each(['/admin/organisations', '/admin/coordinators', '/admin/staff'])('%s is closed for other roles', async (path) => {
     const sent = await open(path, {}, 'NGO_COORDINATOR');
     expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Section not available');
     expect(screen.queryByRole('navigation')).not.toBeInTheDocument();

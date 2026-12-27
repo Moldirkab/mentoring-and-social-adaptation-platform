@@ -10,14 +10,18 @@ export type OrganisationType = (typeof ORGANISATION_TYPES)[number];
 export interface NewOrganisation { type: OrganisationType; name: string; city: string }
 export interface Organisation extends NewOrganisation { id: string; created_at: string }
 
-export interface NewCoordinator {
+export type AccountKind = 'coordinators' | 'staff';
+const ACCOUNT_PATHS: Record<AccountKind, string> = { coordinators: '/admin/coordinators', staff: '/admin/orphanage-staff' };
+
+export interface NewAccount {
   organisation_id: string;
   last_name: string;
   first_name: string;
   patronymic: string | null;
   email: string;
 }
-export interface Coordinator {
+/** A coordinator, or a staff member of an orphanage or boarding school. */
+export interface Account {
   id: string;
   email: string;
   first_name: string;
@@ -44,20 +48,21 @@ export class AdminApi {
     return this.client.request<Organisation>('/admin/organisations', { json: body });
   }
 
-  listCoordinators() {
-    return this.client.request<Coordinator[]>('/admin/coordinators');
+  listAccounts(kind: AccountKind) {
+    return this.client.request<Account[]>(ACCOUNT_PATHS[kind]);
   }
 
-  createCoordinator(body: NewCoordinator) {
-    return this.client.request<InvitationSent & { coordinator: Coordinator }>('/admin/coordinators', { json: body });
+  async createAccount(kind: AccountKind, body: NewAccount): Promise<InvitationSent & { account: Account }> {
+    const { coordinator, staff, ...invitation } = await this.client.request<InvitationSent & { coordinator?: Account; staff?: Account }>(ACCOUNT_PATHS[kind], { json: body });
+    return { ...invitation, account: (coordinator ?? staff)! };
   }
 
-  setCoordinatorActive(id: string, active: boolean) {
-    return this.client.request<Coordinator>(`/admin/coordinators/${encodeURIComponent(id)}`, { method: 'PATCH', json: { is_active: active } });
+  setAccountActive(kind: AccountKind, id: string, active: boolean) {
+    return this.client.request<Account>(`${ACCOUNT_PATHS[kind]}/${encodeURIComponent(id)}`, { method: 'PATCH', json: { is_active: active } });
   }
 
-  inviteCoordinator(id: string) {
-    return this.client.request<InvitationSent>(`/admin/coordinators/${encodeURIComponent(id)}/invitation`, { method: 'POST' });
+  inviteAgain(kind: AccountKind, id: string) {
+    return this.client.request<InvitationSent>(`${ACCOUNT_PATHS[kind]}/${encodeURIComponent(id)}/invitation`, { method: 'POST' });
   }
 }
 
@@ -74,5 +79,5 @@ export function adminErrorKey(error: unknown): MessageKey {
   }
 }
 
-export const fullName = (c: Pick<Coordinator, 'last_name' | 'first_name' | 'patronymic'>) =>
+export const fullName = (c: Pick<Account, 'last_name' | 'first_name' | 'patronymic'>) =>
   [c.last_name, c.first_name, c.patronymic].filter(Boolean).join(' ');

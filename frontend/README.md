@@ -56,14 +56,16 @@ A suspended account gets the same message as a wrong password, because the servi
 
 ## Administrator pages
 
-- `/admin/organisations` — list, search and add NGOs, orphanages and boarding schools; add a coordinator to an NGO
+- `/admin/organisations` — list, search and add NGOs, orphanages and boarding schools; add a coordinator to an NGO, or a staff
+  member to an institution
 - `/admin/coordinators` — list, search and add coordinators; suspend, reactivate, or send a new invitation
+- `/admin/staff` — the same for staff of orphanages and boarding schools
 
-A new coordinator receives an email with a link to `/invitation#<token>`, chooses a password there and is signed in.
+A new coordinator or staff member receives an email with a link to `/invitation#<token>`, chooses a password there and is signed in.
 The link works once within 72 hours; "New invitation" sends another one and also helps with a forgotten password.
 The page never shows the link to the administrator. If the email could not be sent, it says so. In development the
-emails are in Mailpit: <http://localhost:8025>. Pages for accounts of institution staff do not exist yet. Editing and
-deactivating organisations, and editing coordinators, need new backend endpoints and are not available yet.
+emails are in Mailpit: <http://localhost:8025>. Editing and
+deactivating organisations, and editing accounts, need new backend endpoints and are not available yet.
 
 ## Applications
 

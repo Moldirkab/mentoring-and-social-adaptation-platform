@@ -368,6 +368,12 @@ details.card > summary { cursor: pointer; font-weight: 700; }
   .topbar-tools { order: 2; }
   .split { grid-template-columns: 1fr; }
 }
+/* The administrator menu moves to its own row before it runs out of space. */
+@media (max-width: 900px) {
+  .topbar-inner:has(.nav) { flex-wrap: wrap; row-gap: .35rem; }
+  .topbar-inner:has(.nav) .brand { flex: 1 1 0; }
+  .nav { order: 3; width: 100%; }
+}
 @media (max-width: 760px) {
   .auth { grid-template-columns: 1fr; min-height: 0; gap: 1.25rem; }
   .auth-hero { gap: .25rem; }
@@ -396,10 +402,7 @@ details.card > summary { cursor: pointer; font-weight: 700; }
 @media (max-width: 560px) {
   h1 { font-size: 1.65rem; }
   .topbar-inner { padding: .45rem .75rem; flex-wrap: nowrap; }
-  .topbar-inner:has(.nav) { flex-wrap: wrap; row-gap: .35rem; }
-  .topbar-inner:has(.nav) .brand { flex: 1 1 0; }
-  .nav { order: 3; width: 100%; }
-  .nav a { flex: 1; justify-content: center; min-height: 40px; padding: 0 .5rem; }
+  .nav a { flex: 1 1 auto; justify-content: center; min-height: 40px; padding: 0 .4rem; font-size: clamp(.78rem, 3.9vw, 1rem); }
   .brand { min-width: 0; }
   .brand-mark { flex: none; }
   .brand-name { font-size: 1.05rem; line-height: 1.1; white-space: normal; }
