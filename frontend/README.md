@@ -5,7 +5,7 @@ The earlier clickable prototype with sample data is a separate application in [`
 
 **Implemented so far:** sign-in for every role (`/login`), mentor registration (`/apply`), graduate registration
 (`/graduates`), the administrator pages for
-organisations and coordinators (`/admin/...`) and the registration of children by staff of their institution
+organisations and coordinators (`/admin/...`), the coordinator's decisions on applications (`/applications`) and the registration of children by staff of their institution
 (`/children`), in Russian, Kazakh and English.
 
 ## Running
@@ -46,7 +46,7 @@ always uses port 3000 and does not start if the port is busy. If the service has
 
 All roles sign in on `/login` with an email, or with a username if the account has one. A user with a temporary password
 must first set their own on `/set-password`; administrators need at least 12 characters. Then mentor applicants go to
-`/apply`, the administrator to `/admin/organisations`, orphanage and boarding school staff to `/children`, and other roles go to
+`/apply`, the administrator to `/admin/organisations`, coordinators to `/applications`, orphanage and boarding school staff to `/children`, and other roles go to
 `/home`, a welcome page until their own pages are built.
 
 Graduates go to `/graduates`, before and after their approval.
@@ -62,6 +62,20 @@ A suspended account gets the same message as a wrong password, because the servi
 A temporary password is shown only once, right after it is created, and is never saved in the browser. Editing and
 deactivating organisations, and editing coordinators, need new backend endpoints and are not available yet.
 
+## Applications
+
+Coordinators use `/applications` to review submitted applications of mentors and graduates. The list opens on the ones
+under review, the longest waiting first, with filters by status and city. An application shows the answers, the
+documents (opened or downloaded through a temporary link) and the last decision.
+
+- Every coordinator can decide on every application. If two decide at the same time, only the first decision counts.
+- A comment is required, except for the approval of a graduate. The applicant sees it.
+- Approval activates the account at once: a mentor gets the mentor role, a graduate becomes a mentee of the coordinator's NGO.
+- After a rejection the applicant can correct the application and submit it again.
+
+No emails are sent about decisions yet. The page needs the `/coordinator` endpoints of the service, including migration
+`0008`.
+
 ## Children
 
 Staff of an orphanage or boarding school use `/children` to register children aged 10-17 of their own institution,
@@ -76,7 +90,8 @@ service records every view. The page needs the `/mentees` endpoints of the servi
 
 The form has five steps. "Next" on step 3 creates the account with a draft application, because documents can be
 uploaded only after sign-in. The last step submits the draft for review. Applicants can sign in on the same page to
-continue a draft or see the status. If the service is not running, the page shows an error.
+continue a draft or see the status. After a rejection the page shows the coordinator's comment, and the applicant can
+correct the application and submit it again. If the service is not running, the page shows an error.
 
 The access token is kept only in memory, so reloading the page signs the user out. Answers and documents are never
 saved in the browser.
@@ -100,7 +115,7 @@ Change both together.
 - `src/api/` — `client.ts` sends requests and keeps the session; the other files contain endpoints and types
 - `src/pages/` — pages
 - `src/components/` — shared components; `routes.tsx` protects pages; `apply/` contains the registration steps, `admin/` the administrator dialogs, `children/` the child registration and profile,
-  `graduate/` the graduate registration
+  `graduate/` the graduate registration, `coordinator/` the decision on applications
 - `src/i18n/`, `src/locales/` — language support and translations
 - `src/styles/` — global styles
 - `tests/` — tests

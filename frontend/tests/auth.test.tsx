@@ -48,7 +48,7 @@ beforeEach(() => localStorage.clear());
 
 describe('sign-in', () => {
   it.each<[Role, string]>([
-    ['NGO_COORDINATOR', 'Coordinator'],
+    ['GUARDIANSHIP_OFFICER', 'Guardianship officer'],
     ['MENTEE_MINOR', 'Mentee'],
   ])('opens the welcome page for %s', async (role, label) => {
     const { fetchFn } = start({ '/auth/login': login(role) });
@@ -115,7 +115,7 @@ describe('sign-in', () => {
   });
 
   it('signs out', async () => {
-    const { api } = start({ '/auth/login': login('NGO_COORDINATOR') });
+    const { api } = start({ '/auth/login': login('GUARDIANSHIP_OFFICER') });
     signIn();
     await title('Welcome!');
     click('Sign out');
@@ -133,7 +133,7 @@ describe('temporary password', () => {
   };
 
   it('must be replaced before anything else', async () => {
-    const { fetchFn } = start({ '/auth/login': login('NGO_COORDINATOR', true), '/auth/change-password': [204] });
+    const { fetchFn } = start({ '/auth/login': login('GUARDIANSHIP_OFFICER', true), '/auth/change-password': [204] });
     signIn();
     await title('Set your password');
     set('Temp1234', 'mine12345', 'other1234');
@@ -158,7 +158,7 @@ describe('temporary password', () => {
   });
 
   it('reports a wrong temporary password', async () => {
-    start({ '/auth/login': login('NGO_COORDINATOR', true), '/auth/change-password': [422, { errors: [{ field: 'current_password', message: '' }] }] });
+    start({ '/auth/login': login('GUARDIANSHIP_OFFICER', true), '/auth/change-password': [422, { errors: [{ field: 'current_password', message: '' }] }] });
     signIn();
     await title('Set your password');
     set('Wrong1234', 'mine12345');
@@ -166,7 +166,7 @@ describe('temporary password', () => {
   });
 
   it('returns to sign-in when the session has ended', async () => {
-    start({ '/auth/login': login('NGO_COORDINATOR', true), '/auth/change-password': [401] });
+    start({ '/auth/login': login('GUARDIANSHIP_OFFICER', true), '/auth/change-password': [401] });
     signIn();
     await title('Set your password');
     set('Temp1234', 'mine12345');
@@ -188,18 +188,18 @@ describe('protected pages', () => {
   };
 
   it.each(['/home', '/apply', '/', '/login'])('%s opens the password page while the password is temporary', async (path) => {
-    open(path, await signedIn('NGO_COORDINATOR', true));
+    open(path, await signedIn('GUARDIANSHIP_OFFICER', true));
     await title('Set your password');
   });
 
   it('keeps other roles out of the mentor application', async () => {
-    open('/apply', await signedIn('NGO_COORDINATOR'));
+    open('/apply', await signedIn('GUARDIANSHIP_OFFICER'));
     await title('Welcome!');
   });
 
   it('shows a page only to its roles', async () => {
     const page = <Protected roles={['SYSTEM_ADMIN']}><p>Secret page</p></Protected>;
-    open('/', await signedIn('NGO_COORDINATOR'), page);
+    open('/', await signedIn('GUARDIANSHIP_OFFICER'), page);
     expect(screen.queryByText('Secret page')).not.toBeInTheDocument();
     expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Section not available');
   });

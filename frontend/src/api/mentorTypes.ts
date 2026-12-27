@@ -65,7 +65,7 @@ export interface MentorDocument {
   uploaded_at: string;
 }
 
-/** Response of GET and PUT /mentors/me and of POST /mentors/me/submit. */
+/** The whole application, for the applicant and for coordinators. */
 export interface MentorMe {
   user_id: string;
   email: string;
@@ -90,6 +90,9 @@ export interface MentorMe {
   status: MentorStatus;
   submitted_at: string | null;
   consent_given_at: string | null;
+  reviewed_at: string | null;
+  /** Comment on the last decision, for example why the application was rejected. */
+  review_comment: string | null;
   documents: MentorDocument[];
   missing_documents: DocumentType[];
 }

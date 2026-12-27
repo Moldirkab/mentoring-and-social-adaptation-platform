@@ -16,14 +16,13 @@ export function DocumentsCount({ me }: { me: MentorMe }) {
   return <span role="status"><Badge tone="lavender">{t('documents.count', countRequired(me))}</Badge></span>;
 }
 
-/** All expected documents with progress. Editable only in a draft. */
-export function DocumentsSection({ me, onChange, onBusy, onStale }: {
-  me: MentorMe; onChange: (update: (me: MentorMe) => MentorMe) => void; onBusy: (busy: boolean) => void; onStale: (error: unknown) => void;
+/** All expected documents with progress. */
+export function DocumentsSection({ me, editable, onChange, onBusy, onStale }: {
+  me: MentorMe; editable: boolean; onChange: (update: (me: MentorMe) => MentorMe) => void; onBusy: (busy: boolean) => void; onStale: (error: unknown) => void;
 }) {
   const { t } = useI18n();
   const api = useMentorApi();
   const { done, total } = countRequired(me);
-  const editable = me.status === 'DRAFT';
   const expected = expectedDocuments(me);
   const isSpouse = (type: DocumentType) => type.startsWith('SPOUSE_');
   const required = expected.filter((d) => d.required);

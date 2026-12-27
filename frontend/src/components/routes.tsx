@@ -14,6 +14,7 @@ export const GRADUATE_ROLES: Role[] = ['GRADUATE_CANDIDATE', 'MENTEE_GRADUATE'];
 export function homePath({ role, mustChangePassword }: Session): string {
   if (mustChangePassword) return '/set-password';
   if (role === 'SYSTEM_ADMIN') return '/admin/organisations';
+  if (role === 'NGO_COORDINATOR') return '/applications';
   if (role === 'ORPHANAGE_STAFF') return '/children';
   if (role && GRADUATE_ROLES.includes(role)) return '/graduates';
   return role && MENTOR_ROLES.includes(role) ? '/apply' : '/home';

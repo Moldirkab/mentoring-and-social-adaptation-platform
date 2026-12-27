@@ -22,7 +22,7 @@ const ME: MentorMe = {
   birth_date: '1990-05-17', phone: '+77011234567', city: 'Almaty', marital_status: 'NOT_MARRIED', motivation: VALID.motivation,
   experience: null, interests: ['it'], meeting_format: 'BOTH', availability: 'Mon evening', application_id: 'a1', status: 'DRAFT',
   is_citizen_kz: true, is_permanent_resident: true, separated_from_spouse: false, education_and_skills: null,
-  submitted_at: null, consent_given_at: '2026-12-01T10:00:00Z', documents: [], missing_documents: ['MENTORSHIP_APPLICATION', 'ID_DOCUMENT', 'HEALTH_CERTIFICATE', 'NARCOLOGY_CERTIFICATE', 'PSYCHIATRIC_CERTIFICATE', 'CRIMINAL_RECORD_CERTIFICATE', 'INCOME_CERTIFICATE'],
+  submitted_at: null, consent_given_at: '2026-12-01T10:00:00Z', reviewed_at: null, review_comment: null, documents: [], missing_documents: ['MENTORSHIP_APPLICATION', 'ID_DOCUMENT', 'HEALTH_CERTIFICATE', 'NARCOLOGY_CERTIFICATE', 'PSYCHIATRIC_CERTIFICATE', 'CRIMINAL_RECORD_CERTIFICATE', 'INCOME_CERTIFICATE'],
 };
 
 const FILES: MentorDocument[] = ME.missing_documents.map((type, i) => ({
@@ -446,6 +446,28 @@ describe('submitted application', () => {
     expect(await screen.findByText(label)).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /^Choose a file/ })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Submit application' })).not.toBeInTheDocument();
+  });
+
+  it('shows the comment of a rejection and lets the mentor correct and resubmit', async () => {
+    const rejected: MentorMe = { ...COMPLETE, status: 'REJECTED', review_comment: 'The certificate is out of date.' };
+    const fetchFn = backend({ 'GET /mentors/me': [200, rejected], 'PUT /mentors/me': [200, rejected], '/mentors/me/submit': [200, { ...rejected, status: 'PENDING' }] });
+    await signIn(fetchFn);
+    expect(await screen.findByText('The certificate is out of date.')).toBeInTheDocument();
+    const press = (name: string) => fireEvent.click(screen.getByRole('button', { name }));
+    press('Correct and resubmit');
+    expect(screen.getByLabelText(/^First name/)).toHaveValue('Aru');
+    press('Next');
+    await screen.findByRole('heading', { name: /Step 2 of 5/ });
+    press('Next');
+    await screen.findByRole('heading', { name: /Step 3 of 5/ });
+    press('Next');
+    await screen.findByRole('heading', { name: /Step 4 of 5/ });
+    expect(screen.getAllByRole('button', { name: /^Replace/ })).toHaveLength(FILES.length);
+    press('Next');
+    fireEvent.click(screen.getByRole('checkbox'));
+    press('Submit application');
+    expect(await screen.findByText('Under review')).toBeInTheDocument();
+    expect(screen.queryByText('The certificate is out of date.')).not.toBeInTheDocument();
   });
 
   it('reports a wrong password', async () => {
