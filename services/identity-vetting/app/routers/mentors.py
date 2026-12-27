@@ -21,7 +21,6 @@ from app.models import (
     MentorProfile,
     Role,
     User,
-    required_documents,
     utcnow,
 )
 from app.schemas import (
@@ -31,6 +30,7 @@ from app.schemas import (
     MentorMeResponse,
     MentorRegistrationRequest,
     MentorRegistrationResponse,
+    missing_documents,
 )
 from app.security import hash_password
 from app.storage import Storage, get_storage
@@ -44,6 +44,9 @@ mentor_only = require_roles(Role.MENTOR_CANDIDATE, Role.MENTOR)
 # Answers stored in the account; all others are stored in the mentor profile.
 _USER_FIELDS = {"first_name", "last_name", "patronymic", "birth_date", "phone", "city"}
 
+# A rejected application can be corrected and submitted again.
+_EDITABLE = {ApplicationStatus.DRAFT, ApplicationStatus.REJECTED}
+
 # Date of the consent text shown to applicants (frontend/src/locales, "consent.text").
 # Change it together with the text, so that it is always known what a person agreed to.
 CONSENT_VERSION = "2026-12-27"
@@ -56,8 +59,8 @@ def _get_own_application(user: User, db: Session) -> MentorApplication:
     return application
 
 
-def _lock_own_draft(user: User, db: Session) -> MentorApplication:
-    """The applicant's draft, locked until the end of the transaction.
+def _lock_own_editable(user: User, db: Session) -> MentorApplication:
+    """The applicant's draft or rejected application, locked until the end of the transaction.
 
     The lock makes changes and submission of one application run one after another, so nothing
     can change in the middle of a submission and it cannot be submitted twice.
@@ -71,18 +74,12 @@ def _lock_own_draft(user: User, db: Session) -> MentorApplication:
     )
     if application is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Mentor application not found")
-    if application.status != ApplicationStatus.DRAFT:
+    if application.status not in _EDITABLE:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
             detail="The application has been submitted and can no longer be changed",
         )
     return application
-
-
-def _missing_documents(application: MentorApplication, profile: MentorProfile) -> list[DocumentType]:
-    uploaded = {d.document_type for d in application.documents}
-    required = required_documents(profile.marital_status, profile.separated_from_spouse)
-    return [t for t in required if t not in uploaded]
 
 
 @router.post(
@@ -101,7 +98,7 @@ def register_mentor(body: MentorRegistrationRequest, db: Session = Depends(get_d
     The applicant then signs in, uploads the documents and submits the application.
 
     The new account has the role `MENTOR_CANDIDATE`. It becomes `MENTOR` only after a
-    coordinator approves the application (not part of this endpoint).
+    coordinator approves the application.
 
     Mentors do not belong to an organisation: any coordinator can review any application.
     """
@@ -157,46 +154,15 @@ def register_mentor(body: MentorRegistrationRequest, db: Session = Depends(get_d
     )
 
 
-def _me(user: User, application: MentorApplication) -> MentorMeResponse:
-    profile = user.mentor_profile
-    return MentorMeResponse(
-        user_id=user.id,
-        email=user.email,
-        role=user.role,
-        first_name=user.first_name,
-        last_name=user.last_name,
-        patronymic=user.patronymic,
-        birth_date=user.birth_date,
-        phone=user.phone,
-        city=user.city,
-        is_citizen_kz=profile.is_citizen_kz,
-        is_permanent_resident=profile.is_permanent_resident,
-        marital_status=profile.marital_status,
-        separated_from_spouse=profile.separated_from_spouse,
-        motivation=profile.motivation,
-        experience=profile.experience,
-        education_and_skills=profile.education_and_skills,
-        interests=profile.interests,
-        meeting_format=profile.meeting_format,
-        availability=profile.availability,
-        application_id=application.id,
-        status=application.status,
-        submitted_at=application.submitted_at,
-        consent_given_at=application.consent_given_at,
-        documents=[DocumentOut.model_validate(d) for d in application.documents],
-        missing_documents=_missing_documents(application, profile),
-    )
-
-
 @router.get("/me", response_model=MentorMeResponse, summary="Get my mentor profile and application status")
 def get_my_application(user: User = Depends(mentor_only), db: Session = Depends(get_db)) -> MentorMeResponse:
-    return _me(user, _get_own_application(user, db))
+    return MentorMeResponse.from_application(_get_own_application(user, db))
 
 
 @router.put(
     "/me",
     response_model=MentorMeResponse,
-    summary="Change the answers of my draft",
+    summary="Change the answers of my draft or rejected application",
     responses={
         409: {"description": "The application has already been submitted"},
         422: {"description": "Validation failed (one message per invalid field)"},
@@ -214,7 +180,7 @@ def update_my_draft(
     If the applicant is no longer `MARRIED`, the spouse's documents are deleted: they are
     another person's sensitive data and are not needed any more.
     """
-    application = _lock_own_draft(user, db)
+    application = _lock_own_editable(user, db)
     if body.marital_status != MaritalStatus.MARRIED:
         delete_documents([d for d in application.documents if d.owner == DocumentOwner.SPOUSE], db, storage)
 
@@ -223,25 +189,27 @@ def update_my_draft(
         setattr(target, field, value)
     db.commit()
     db.refresh(application)
-    return _me(user, application)
+    return MentorMeResponse.from_application(application)
 
 
 @router.post(
     "/me/submit",
     response_model=MentorMeResponse,
-    summary="Submit my draft for review",
+    summary="Submit my application for review",
     responses={
         409: {"description": "The application has already been submitted"},
         422: {"description": "Required documents are missing (one error per document)"},
     },
 )
 def submit_my_application(user: User = Depends(mentor_only), db: Session = Depends(get_db)) -> MentorMeResponse:
-    """Change the status from `DRAFT` to `PENDING`, so that coordinators can review the application.
+    """Change the status to `PENDING`, so that coordinators can review the application.
+
+    A rejected application can be submitted again after it is corrected.
 
     It never approves the applicant: the role stays `MENTOR_CANDIDATE`.
     """
-    application = _lock_own_draft(user, db)
-    if missing := _missing_documents(application, user.mentor_profile):
+    application = _lock_own_editable(user, db)
+    if missing := missing_documents(application):
         raise HTTPException(
             status_code=422,
             detail={
@@ -252,7 +220,7 @@ def submit_my_application(user: User = Depends(mentor_only), db: Session = Depen
     application.status = ApplicationStatus.PENDING
     application.submitted_at = utcnow()
     db.commit()
-    return _me(user, application)
+    return MentorMeResponse.from_application(application)
 
 
 @router.post(
@@ -275,14 +243,14 @@ def upload_document(
     db: Session = Depends(get_db),
     storage: Storage = Depends(get_storage),
 ) -> DocumentOut:
-    """Add a document to the applicant's own draft.
+    """Add a document to the applicant's own draft or rejected application.
 
     `SPOUSE_*` types are accepted only if the applicant is `MARRIED`.
     Uploading never changes the application status: approval is a coordinator's decision.
     """
     checked = read_document(file, "file")
 
-    application = _lock_own_draft(user, db)
+    application = _lock_own_editable(user, db)
     if (
         document_type.owner == DocumentOwner.SPOUSE
         and user.mentor_profile.marital_status != MaritalStatus.MARRIED
@@ -349,7 +317,7 @@ def get_my_document_link(
 @router.delete(
     "/me/documents/{document_id}",
     status_code=status.HTTP_204_NO_CONTENT,
-    summary="Delete a document from my draft",
+    summary="Delete a document from my draft or rejected application",
     responses={
         404: {"description": "Document not found"},
         409: {"description": "The application has already been submitted"},
@@ -363,7 +331,7 @@ def delete_my_document(
     storage: Storage = Depends(get_storage),
 ) -> None:
     """Delete the file and its record. Another applicant's document returns `404`."""
-    application = _lock_own_draft(user, db)
+    application = _lock_own_editable(user, db)
     document = db.get(MentorDocument, document_id)
     if document is None or document.application_id != application.id:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Document not found")

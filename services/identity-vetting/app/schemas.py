@@ -17,8 +17,10 @@ from app.models import (
     GraduateDocumentType,
     MaritalStatus,
     MeetingFormat,
+    MentorApplication,
     OrganisationType,
     Role,
+    required_documents,
 )
 
 MIN_MENTOR_AGE = 18
@@ -591,7 +593,16 @@ class DocumentLink(BaseModel):
     expires_in: int = Field(description="Seconds until the link expires")
 
 
+def missing_documents(application: MentorApplication) -> list[DocumentType]:
+    uploaded = {d.document_type for d in application.documents}
+    profile = application.mentor.mentor_profile
+    required = required_documents(profile.marital_status, profile.separated_from_spouse)
+    return [t for t in required if t not in uploaded]
+
+
 class MentorMeResponse(BaseModel):
+    """The whole application, for the applicant and for coordinators."""
+
     user_id: uuid.UUID
     email: str
     role: Role
@@ -615,10 +626,55 @@ class MentorMeResponse(BaseModel):
     status: ApplicationStatus
     submitted_at: datetime | None
     consent_given_at: datetime | None
+    reviewed_at: datetime | None
+    review_comment: str | None = Field(description="Comment on the last decision, e.g. why it was rejected")
     documents: list[DocumentOut]
     missing_documents: list[DocumentType] = Field(
         description="Required documents not uploaded yet. A draft can be submitted only when this list is empty."
     )
+
+    @classmethod
+    def from_application(cls, application: MentorApplication) -> Self:
+        user = application.mentor
+        profile = user.mentor_profile
+        return cls(
+            user_id=user.id,
+            email=user.email,
+            role=user.role,
+            first_name=user.first_name,
+            last_name=user.last_name,
+            patronymic=user.patronymic,
+            birth_date=user.birth_date,
+            phone=user.phone,
+            city=user.city,
+            is_citizen_kz=profile.is_citizen_kz,
+            is_permanent_resident=profile.is_permanent_resident,
+            marital_status=profile.marital_status,
+            separated_from_spouse=profile.separated_from_spouse,
+            motivation=profile.motivation,
+            experience=profile.experience,
+            education_and_skills=profile.education_and_skills,
+            interests=profile.interests,
+            meeting_format=profile.meeting_format,
+            availability=profile.availability,
+            application_id=application.id,
+            status=application.status,
+            submitted_at=application.submitted_at,
+            consent_given_at=application.consent_given_at,
+            reviewed_at=application.reviewed_at,
+            review_comment=application.review_comment,
+            documents=[DocumentOut.model_validate(d) for d in application.documents],
+            missing_documents=missing_documents(application),
+        )
+
+
+class MentorDecision(BaseModel):
+    """Unlike for graduates, an approval needs a comment too (FR-04)."""
+
+    model_config = ConfigDict(str_strip_whitespace=True, extra="forbid")
+
+    decision: Literal["APPROVED", "REJECTED"]
+    comment: str = Field(min_length=1, max_length=1000)
 
 
 class ApplicationSummary(BaseModel):

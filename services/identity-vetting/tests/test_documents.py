@@ -3,8 +3,8 @@ import uuid
 import pytest
 from sqlalchemy import select
 
-from app.models import ApplicationStatus, MentorDocument, MentorProfile, Role
-from tests.conftest import JPG_BYTES, PDF_BYTES, PNG_BYTES, login, set_status
+from app.models import MentorDocument, MentorProfile, Role
+from tests.conftest import JPG_BYTES, LOCKED, PDF_BYTES, PNG_BYTES, login, set_status
 
 DOCUMENTS = "/api/v1/mentors/me/documents"
 
@@ -82,7 +82,7 @@ def test_file_name_cannot_choose_the_storage_path(client, db, applicant):
     assert ".." not in document.storage_key
 
 
-@pytest.mark.parametrize("status", [s for s in ApplicationStatus if s != ApplicationStatus.DRAFT])
+@pytest.mark.parametrize("status", LOCKED)
 def test_upload_is_blocked_after_submission(client, applicant, status):
     set_status(applicant["id"], status)
     assert upload(client, applicant["headers"], PDF_BYTES).status_code == 409
