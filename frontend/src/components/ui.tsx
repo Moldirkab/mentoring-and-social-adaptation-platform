@@ -173,8 +173,8 @@ export function Tabs<T extends string>({ tabs, value, onChange, label }: { tabs:
 // ---------- modal ----------
 
 export function Modal({
-  open, onClose, title, children, footer, wide = false,
-}: { open: boolean; onClose: () => void; title: string; children: ReactNode; footer?: ReactNode; wide?: boolean }) {
+  open, onClose, title, children, footer, wide = false, dismissible = true,
+}: { open: boolean; onClose: () => void; title: string; children: ReactNode; footer?: ReactNode; wide?: boolean; /** false: only the buttons of the footer close it. */ dismissible?: boolean }) {
   const { t } = useI18n();
   const panel = useRef<HTMLDivElement>(null);
   const titleId = useId();
@@ -189,7 +189,7 @@ export function Modal({
     const onKey = (e: globalThis.KeyboardEvent) => {
       if (e.key === 'Escape') {
         e.stopPropagation();
-        onCloseRef.current();
+        if (dismissible) onCloseRef.current();
       }
       if (e.key === 'Tab' && panel.current) {
         const items = [...panel.current.querySelectorAll<HTMLElement>('button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])')].filter((el) => !el.hasAttribute('disabled'));
@@ -212,15 +212,15 @@ export function Modal({
       document.body.classList.remove('modal-open');
       previous?.focus?.();
     };
-  }, [open]);
+  }, [open, dismissible]);
 
   if (!open) return null;
   return createPortal(
-    <div className="modal-backdrop" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+    <div className="modal-backdrop" onMouseDown={(e) => dismissible && e.target === e.currentTarget && onClose()}>
       <div ref={panel} className={`modal${wide ? ' modal--wide' : ''}`} role="dialog" aria-modal="true" aria-labelledby={titleId} tabIndex={-1}>
         <div className="modal-head">
           <h2 id={titleId}>{title}</h2>
-          <button type="button" className="modal-close" onClick={onClose} aria-label={t('actions.close')}>×</button>
+          {dismissible && <button type="button" className="modal-close" onClick={onClose} aria-label={t('actions.close')}>×</button>}
         </div>
         <div className="modal-body">{children}</div>
         {footer && <div className="modal-foot">{footer}</div>}

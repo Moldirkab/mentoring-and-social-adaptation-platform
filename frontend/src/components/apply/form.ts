@@ -53,9 +53,13 @@ export function normalisePhone(value: string): string | null {
   return /^\+7\d{10}$/.test(digits) ? digits : null;
 }
 
-function checkName(value: string, required: boolean): MessageKey | undefined {
+export function checkName(value: string, required: boolean): MessageKey | undefined {
   if (!value.trim()) return required ? 'validation.required' : undefined;
   return lengthOf(value) > LIMITS.name ? 'validation.tooLong' : undefined;
+}
+
+export function checkEmail(value: string): MessageKey | undefined {
+  return EMAIL_RE.test(value.trim()) ? undefined : 'validation.email';
 }
 
 function checkBirthDate(value: string): MessageKey | undefined {
@@ -93,7 +97,7 @@ export function validateForm(f: MentorForm): FormErrors {
     availability: !f.availability.length && 'validation.chooseSlot',
     experience: lengthOf(f.experience) > LIMITS.text && 'validation.tooLong',
     motivation: lengthOf(f.motivation) < LIMITS.motivationMin ? 'validation.motivation' : lengthOf(f.motivation) > LIMITS.text && 'validation.tooLong',
-    email: EMAIL_RE.test(f.email.trim()) ? undefined : 'validation.email',
+    email: checkEmail(f.email),
     password: checkPassword(f.password),
     passwordRepeat: f.password !== f.passwordRepeat && 'validation.passwordMatch',
     consent: !f.consent && 'validation.consent',
