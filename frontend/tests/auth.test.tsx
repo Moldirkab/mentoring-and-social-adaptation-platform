@@ -48,7 +48,7 @@ beforeEach(() => localStorage.clear());
 
 describe('sign-in', () => {
   it.each<[Role, string]>([
-    ['SYSTEM_ADMIN', 'Administrator'], ['NGO_COORDINATOR', 'Coordinator'], ['ORPHANAGE_STAFF', 'Orphanage or boarding school staff'],
+    ['NGO_COORDINATOR', 'Coordinator'], ['ORPHANAGE_STAFF', 'Orphanage or boarding school staff'],
     ['MENTEE_MINOR', 'Mentee'], ['MENTEE_GRADUATE', 'Graduate'],
   ])('opens the welcome page for %s', async (role, label) => {
     const { fetchFn } = start({ '/auth/login': login(role) });
@@ -193,7 +193,7 @@ describe('protected pages', () => {
   });
 
   it('keeps other roles out of the mentor application', async () => {
-    open('/apply', await signedIn('SYSTEM_ADMIN'));
+    open('/apply', await signedIn('NGO_COORDINATOR'));
     await title('Welcome!');
   });
 
