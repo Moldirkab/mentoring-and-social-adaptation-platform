@@ -1,7 +1,7 @@
 from sqlalchemy import func, select
 
 from app.models import ApplicationStatus, MentorApplication, MentorProfile, Role, User
-from tests.conftest import TEST_PASSWORD, login
+from tests.conftest import confirm_email, TEST_PASSWORD, login
 
 
 def test_health(client):
@@ -65,6 +65,7 @@ def test_phone_with_local_prefix_is_normalised(client, registration_payload):
 
 def test_registered_mentor_can_sign_in_and_see_own_application(client, registration_payload):
     client.post("/api/v1/mentors/register", json=registration_payload())
+    confirm_email("aliya.mentor@example.org")
     headers = login(client, "aliya.mentor@example.org")
 
     response = client.get("/api/v1/mentors/me", headers=headers)

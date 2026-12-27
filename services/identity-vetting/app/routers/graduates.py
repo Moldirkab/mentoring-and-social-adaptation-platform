@@ -10,12 +10,15 @@ from sqlalchemy.orm import Session
 from app.db import get_db
 from app.dependencies import require_roles
 from app.document_links import Disposition, create_link
+from app.email_links import create_link as create_email_link, send_first_verification
 from app.errors import field_error
+from app.mail import Mailer, get_mailer
 from app.models import (
     ApplicationStatus,
     GraduateApplication,
     GraduateDocument,
     GraduateDocumentType,
+    LinkPurpose,
     Role,
     User,
     utcnow,
@@ -101,11 +104,11 @@ def _get_own_document(document_id: uuid.UUID, application: GraduateApplication, 
     },
 )
 def register_graduate(
-    body: GraduateRegistrationRequest, db: Session = Depends(get_db)
+    body: GraduateRegistrationRequest, db: Session = Depends(get_db), mailer: Mailer = Depends(get_mailer)
 ) -> GraduateRegistrationResponse:
     """For graduates of orphanages and boarding schools aged 18-23.
 
-    The graduate then signs in, uploads proof and submits the application. The role is
+    The graduate opens the link from the email, signs in, uploads proof and submits the application. The role is
     `GRADUATE_CANDIDATE` until a coordinator approves it, then `MENTEE_GRADUATE`.
 
     Children under 18 are registered only by staff of their institution.
@@ -119,6 +122,7 @@ def register_graduate(
     user = User(
         email=body.email,
         password_hash=hash_password(body.password),
+        email_verified=False,
         role=Role.GRADUATE_CANDIDATE,
         first_name=body.first_name,
         last_name=body.last_name,
@@ -134,6 +138,7 @@ def register_graduate(
         consent_version=CONSENT_VERSION,
     )
     user.graduate_application = application
+    token = create_email_link(user, LinkPurpose.VERIFY_EMAIL)
     db.add(user)
     try:
         db.commit()
@@ -141,7 +146,12 @@ def register_graduate(
         db.rollback()
         raise email_taken
     return GraduateRegistrationResponse(
-        user_id=user.id, application_id=application.id, email=user.email, role=user.role, status=application.status
+        user_id=user.id,
+        application_id=application.id,
+        email=user.email,
+        role=user.role,
+        status=application.status,
+        email_sent=send_first_verification(user, token, db, mailer),
     )
 
 

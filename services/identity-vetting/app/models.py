@@ -4,7 +4,7 @@ import enum
 import uuid
 from datetime import date, datetime, timezone
 
-from sqlalchemy import JSON, Boolean, CheckConstraint, Date, DateTime, Enum, ForeignKey, Integer, String, Text, Uuid, false
+from sqlalchemy import JSON, Boolean, CheckConstraint, Date, DateTime, Enum, ForeignKey, Integer, String, Text, Uuid, false, true
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db import Base
@@ -159,6 +159,8 @@ class User(Base):
     # Set for accounts created by someone else, until the user chooses their own password.
     must_change_password: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
     temporary_password_expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # False only after self-registration, until the user opens the link from the email (FR-14).
+    email_verified: Mapped[bool] = mapped_column(Boolean, default=True, server_default=true())
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
     organisation: Mapped[Organisation | None] = relationship()
@@ -173,6 +175,7 @@ class User(Base):
         back_populates="graduate", foreign_keys="GraduateApplication.graduate_id"
     )
     invitation: Mapped["Invitation | None"] = relationship(back_populates="user")
+    email_links: Mapped[list["EmailLink"]] = relationship(back_populates="user", cascade="all, delete-orphan")
 
 
 class Invitation(Base):
@@ -187,6 +190,27 @@ class Invitation(Base):
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
 
     user: Mapped[User] = relationship(back_populates="invitation")
+
+
+class LinkPurpose(str, enum.Enum):
+    VERIFY_EMAIL = "VERIFY_EMAIL"
+    RESET_PASSWORD = "RESET_PASSWORD"
+
+
+class EmailLink(Base):
+    """A link that a user asked for. The row is deleted when the link is used."""
+
+    __tablename__ = "email_links"
+
+    user_id: Mapped[uuid.UUID] = mapped_column(
+        Uuid, ForeignKey("users.id", ondelete="CASCADE"), primary_key=True
+    )
+    purpose: Mapped[LinkPurpose] = mapped_column(_enum(LinkPurpose, "link_purpose"), primary_key=True)
+    token_hash: Mapped[str] = mapped_column(String(64), unique=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+    user: Mapped[User] = relationship(back_populates="email_links")
 
 
 class MentorProfile(Base):

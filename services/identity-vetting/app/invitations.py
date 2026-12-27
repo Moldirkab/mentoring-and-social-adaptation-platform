@@ -3,8 +3,6 @@
 The link works once. Only a hash of its token is stored, so the database does not contain working links.
 """
 
-import hashlib
-import secrets
 from datetime import timedelta
 
 from sqlalchemy import select
@@ -14,6 +12,7 @@ from app.config import get_settings
 from app.mail import Mailer, try_send
 from app.models import Invitation, Role, User, utcnow
 from app.schemas import InvitationSent
+from app.security import generate_link_token, hash_token
 
 _ROLE_NAMES = {
     Role.NGO_COORDINATOR: ("координатор", "үйлестіруші", "coordinator"),
@@ -53,16 +52,11 @@ If you did not expect this email, do not open the link and do not forward it.
 """
 
 
-def _hash(token: str) -> str:
-    # The token is random and long, so a fast hash is enough here, unlike for passwords.
-    return hashlib.sha256(token.encode()).hexdigest()
-
-
 def create_invitation(user: User, db: Session) -> str:
     """Return the token of a new link. An earlier link of the user stops working."""
-    token = secrets.token_urlsafe(32)
+    token = generate_link_token()
     invitation = user.invitation or Invitation(user=user)
-    invitation.token_hash = _hash(token)
+    invitation.token_hash = hash_token(token)
     invitation.expires_at = utcnow() + timedelta(hours=get_settings().invitation_hours)
     db.add(invitation)
     return token
@@ -88,7 +82,7 @@ def send_invitation(user: User, token: str, mailer: Mailer) -> InvitationSent:
 
 def find_invitation(token: str, db: Session, *, lock: bool = False) -> Invitation | None:
     """An invitation that can still be used. With `lock`, a second request waits until the first one has used it."""
-    query = select(Invitation).where(Invitation.token_hash == _hash(token))
+    query = select(Invitation).where(Invitation.token_hash == hash_token(token))
     if lock:
         query = query.with_for_update()
     invitation = db.scalar(query)

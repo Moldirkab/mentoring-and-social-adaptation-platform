@@ -1,5 +1,6 @@
 """Password hashing (Argon2id) and JWT access tokens."""
 
+import hashlib
 import secrets
 import uuid
 from datetime import datetime, timedelta, timezone
@@ -37,6 +38,15 @@ _TEMPORARY_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789
 
 def generate_temporary_password(length: int = 16) -> str:
     return "".join(secrets.choice(_TEMPORARY_ALPHABET) for _ in range(length))
+
+
+def generate_link_token() -> str:
+    return secrets.token_urlsafe(32)
+
+
+def hash_token(token: str) -> str:
+    # The token is random and long, so a fast hash is enough here, unlike for passwords.
+    return hashlib.sha256(token.encode()).hexdigest()
 
 
 def create_access_token(user_id: uuid.UUID, role: str, organisation_id: uuid.UUID | None) -> str:

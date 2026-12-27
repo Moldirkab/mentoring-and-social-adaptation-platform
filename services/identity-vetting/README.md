@@ -11,7 +11,7 @@ Responsible for user identity, authentication, authorization, and mentor verific
 **Implemented so far:** mentor self-registration, sign-in, the applicant's own application and
 document uploads, private document storage in MinIO with temporary links, the coordinator's list of
 applications and their documents, organisations, coordinator and orphanage staff accounts managed by the administrator,
-invitations by email, temporary passwords for children, registration of children by staff of their institution, self-registration of
+invitations by email, email verification, password reset, temporary passwords for children, registration of children by staff of their institution, self-registration of
 graduates, the coordinator's decision on applications of mentors and graduates, an audit log of access to children's
 data, and role/organisation checks.
 
@@ -21,8 +21,9 @@ data, and role/organisation checks.
   - `routers/` — API endpoints (`auth`, `mentors`, `mentees`, `graduates`, `coordinator`, `admin`, `users`)
   - `storage/` — storage interface (`base.py`), MinIO (`minio.py`) and a local private folder (`local.py`)
   - `document_links.py` — temporary links to documents; `uploads.py` — checks of uploaded files
-  - `accounts.py` — temporary passwords; `audit.py` — audit log
-  - `mail.py` — sending emails through SMTP; `invitations.py` — one-time links for choosing a password
+  - `accounts.py` — setting passwords; `audit.py` — audit log
+  - `mail.py` — sending emails through SMTP; `invitations.py` — invitations to new accounts;
+    `email_links.py` — links for confirming an email and resetting a password
   - `models.py`, `schemas.py`, `security.py`, `dependencies.py`, `errors.py`, `seed.py`
   - `create_admin.py` — command that creates the first system administrator
 - `migrations/` — Alembic database migrations
@@ -67,7 +68,7 @@ The password is hidden while typing and only its Argon2id hash is stored.
 - There is no API endpoint for this. Only someone with access to the server can run the command.
 - It works only while no administrator exists, including deactivated ones. Running it again changes nothing.
 - If the email belongs to another account, it refuses. It never changes the role of an existing account.
-- A forgotten password cannot be reset yet (see [Not implemented yet](#not-implemented-yet)).
+- A forgotten password can be reset by email, so use an address that you can open.
 
 Databases filled by an older version of `app.seed` still contain the demo administrator `admin@example.org`,
 whose password is public. Never use such a database for real data.
@@ -117,6 +118,8 @@ development values. To run the API, the seed script or Alembic without Docker, f
 | `JWT_EXPIRE_MINUTES` | `15`                                                                    | Access token lifetime (NFR-01)        |
 | `TEMPORARY_PASSWORD_HOURS` | `72`                                                              | Lifetime of a temporary password      |
 | `INVITATION_HOURS`   | `72`                                                                    | Lifetime of an invitation; 72 is the maximum (FR-48) |
+| `EMAIL_VERIFICATION_HOURS` | `24`                                                              | Lifetime of a link for confirming an email |
+| `PASSWORD_RESET_MINUTES` | `60`                                                                | Lifetime of a link for resetting a password; 60 is the maximum (FR-14) |
 | `WEB_URL`            | `http://localhost:3000`                                                 | Address of the web client, used in links in emails |
 | `SMTP_HOST`, `SMTP_PORT` | empty, `587` (`mailpit`, `1025` in Docker Compose)                  | Mail server; empty means that emails are not sent |
 | `SMTP_SECURITY`      | `starttls` (`none` in Docker Compose)                                   | `starttls`, `tls`, or `none` for a local test server |
@@ -142,6 +145,10 @@ The full, always up-to-date description is the generated OpenAPI specification a
 | ------ | ---------------------------------- | ------------------------------- | ---------------------------------------------- |
 | POST   | `/mentors/register`                | Anyone                          | Create an account and a draft application      |
 | POST   | `/auth/login`                      | Anyone                          | Sign in and get an access token                |
+| POST   | `/auth/verify-email`               | Anyone with the link            | Confirm the email of a new account             |
+| POST   | `/auth/verify-email/request`       | Anyone                          | Send the link for confirming an email again    |
+| POST   | `/auth/password-reset/request`     | Anyone                          | Send a link for choosing a new password        |
+| POST   | `/auth/password-reset`             | Anyone with the link            | Choose a new password                          |
 | POST   | `/auth/change-password`            | Any signed-in user              | Change own password                            |
 | GET    | `/mentors/me`                      | `MENTOR_CANDIDATE`, `MENTOR`    | Own profile, application status and documents  |
 | PUT    | `/mentors/me`                      | `MENTOR_CANDIDATE`, `MENTOR`    | Change the answers of a draft or rejected application |
@@ -228,9 +235,12 @@ Response `201 Created`:
   "application_id": "3987d8f3-ad48-43a2-9342-3bb9ff0cbc95",
   "email": "demo.mentor@example.org",
   "role": "MENTOR_CANDIDATE",
-  "status": "DRAFT"
+  "status": "DRAFT",
+  "email_sent": true
 }
 ```
+
+The user can sign in only after confirming the email (see [Email verification and password reset](#email-verification-and-password-reset)).
 
 Errors: `409` if the email is already registered, `422` for validation errors.
 
@@ -238,10 +248,31 @@ Errors: `409` if the email is already registered, `422` for validation errors.
 
 Body: `{"email": "...", "password": "..."}`. A child can send their username in the field `email`. Returns
 `{"access_token": "...", "token_type": "bearer", "expires_in": 900, "must_change_password": false}`.
-Any failure returns `401 {"detail": "Invalid email or password"}`, so the response does not reveal
+A wrong email or password returns `401 {"detail": "Invalid email or password"}`, so the response does not reveal
 whether the email exists.
 
-If the password is correct but is a temporary one that has expired, it returns `403`.
+If the password is correct, `403` means that it is a temporary one that has expired, or that the email is not confirmed
+yet. In the second case the response also has `"errors": [{"field": "email", ...}]`.
+
+### Email verification and password reset
+
+FR-14. Both use a one-time link from an email. Only a SHA-256 hash of the token is stored, and a new link cancels the
+earlier one.
+
+**Verification.** `POST /mentors/register` and `POST /graduates/register` send a link `WEB_URL/verify-email#<token>`,
+which works for 24 hours. The web client sends the token to `POST /auth/verify-email` as `{"token": "..."}`. Until then
+signing in returns `403`. Accounts created by the administrator or by staff, and accounts that existed before migration
+`0010`, do not need this step.
+
+**Password reset.** `POST /auth/password-reset/request` with `{"email": "..."}` sends a link
+`WEB_URL/reset-password#<token>`, which works for 60 minutes. The web client then calls `POST /auth/password-reset` with
+`{"token": "...", "password": "..."}`. The old password works until the link is used. Resetting also confirms the email
+and cancels an invitation. Access tokens issued earlier stay valid until they expire (15 minutes).
+
+- Both `/request` endpoints always return `204`, so they do not reveal which accounts exist. They send at most one email
+  a minute to an address, and none to suspended accounts.
+- Children cannot reset a password by email: staff give them a new temporary one.
+- `404` means that a link is unknown, used or expired; `422` means a weak password (administrators need 12 characters).
 
 ### Coordinator and orphanage staff accounts
 
@@ -262,8 +293,7 @@ The link works once and expires after 72 hours; after that both endpoints return
 is stored. If `email_sent` is `false`, the account exists, but the mail server did not accept the email.
 
 `POST /admin/coordinators/{coordinator_id}/invitation` or `/admin/orphanage-staff/{staff_id}/invitation` sends a new
-link and cancels the earlier one. It also helps with a forgotten password: the current one works until the new link is
-used. `409` means that the account is suspended.
+link and cancels the earlier one. The current password works until the new link is used. `409` means that the account is suspended.
 
 `PATCH /admin/coordinators/{coordinator_id}` or `/admin/orphanage-staff/{staff_id}` with `{"is_active": false}`
 suspends an account at once, even if the user is signed in. Its link stops working too.
@@ -463,11 +493,11 @@ Other errors use `{"detail": "<message>"}` with the status codes `401` (not sign
 
 ## Not implemented yet
 
-- Resetting the administrator's password and adding more administrators
+- Adding more administrators
 - Correcting a child's data after registration, and moving a child who turns 18 to the graduate role
 - Consents and the agreement needed for a minor's pair (FR-13); pairs do not exist yet
 - Moving a user to another organisation, and editing organisations
-- Email confirmation and password reset by the user (FR-14); the administrator can send a coordinator or staff member a new link
+- Deleting accounts whose email was never confirmed
 - Sign-in throttling / account lockout (NFR-01)
 - Refresh tokens
 - Notifications about decisions on applications (FR-12), and suspending an approved mentor
