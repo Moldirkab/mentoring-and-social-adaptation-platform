@@ -10,6 +10,7 @@ from tests.conftest import TEST_PASSWORD, login
 
 ORGANISATIONS = "/api/v1/admin/organisations"
 COORDINATORS = "/api/v1/admin/coordinators"
+STAFF = "/api/v1/admin/orphanage-staff"
 CHANGE_PASSWORD = "/api/v1/auth/change-password"
 APPLICATIONS = "/api/v1/coordinator/mentor-applications"
 EMAIL = "new.coordinator@example.org"
@@ -60,6 +61,10 @@ def _requests():
         ("GET", COORDINATORS),
         ("PATCH", f"{COORDINATORS}/{some_id}"),
         ("POST", f"{COORDINATORS}/{some_id}/temporary-password"),
+        ("POST", STAFF),
+        ("GET", STAFF),
+        ("PATCH", f"{STAFF}/{some_id}"),
+        ("POST", f"{STAFF}/{some_id}/temporary-password"),
     ]
 
 
@@ -80,18 +85,27 @@ def test_admin_endpoints_require_sign_in(client):
 
 
 def test_create_and_list_organisations(client, admin):
-    response = client.post(ORGANISATIONS, headers=admin, json={"name": "  Test NGO  ", "city": "Almaty"})
+    response = client.post(ORGANISATIONS, headers=admin, json={"name": "  Test NGO  ", "type": "NGO", "city": "Almaty"})
     assert response.status_code == 201
     assert response.json()["name"] == "Test NGO"
     assert client.get(ORGANISATIONS, headers=admin).json() == [response.json()]
 
 
 def test_duplicate_organisation_is_rejected(client, admin, org):
-    response = client.post(ORGANISATIONS, headers=admin, json={"name": org.name.upper(), "city": "Almaty"})
+    response = client.post(ORGANISATIONS, headers=admin, json={"name": org.name.upper(), "type": "NGO", "city": "Almaty"})
     assert response.status_code == 409
 
 
-@pytest.mark.parametrize("body", [{"name": " ", "city": "Almaty"}, {"name": "A"}, {"name": "A" * 201, "city": "B"}])
+@pytest.mark.parametrize(
+    "body",
+    [
+        {"name": " ", "type": "NGO", "city": "Almaty"},
+        {"name": "A", "type": "NGO"},
+        {"name": "A" * 201, "type": "NGO", "city": "B"},
+        {"name": "A", "city": "Almaty"},
+        {"name": "A", "type": "SCHOOL", "city": "Almaty"},
+    ],
+)
 def test_invalid_organisation_is_rejected(client, admin, body):
     assert client.post(ORGANISATIONS, headers=admin, json=body).status_code == 422
 

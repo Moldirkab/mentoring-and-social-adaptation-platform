@@ -10,7 +10,7 @@ Responsible for user identity, authentication, authorization, and mentor verific
 
 **Implemented so far:** mentor self-registration, sign-in, the applicant's own application and
 document uploads, private document storage in MinIO with temporary links, the coordinator's list of
-applications and their documents, organisations and coordinator accounts managed by the administrator,
+applications and their documents, organisations, coordinator and orphanage staff accounts managed by the administrator,
 temporary passwords, and role/organisation checks.
 
 ## Folders
@@ -43,7 +43,7 @@ docker compose up -d --build
 This starts PostgreSQL 16 (on host port 5433), the document storage (port 9000, web console on port 9001)
 and the API (on port 8000), and applies the migrations.
 
-Load fake demo data (two organisations, two coordinators, one graduate mentee):
+Load fake demo data (two NGOs, one orphanage, two coordinators, one orphanage staff member, one graduate mentee):
 
 ```bash
 docker compose exec api python -m app.seed
@@ -138,6 +138,9 @@ The full, always up-to-date description is the generated OpenAPI specification a
 | POST, GET | `/admin/coordinators`           | `SYSTEM_ADMIN`                  | Create or list coordinators                    |
 | PATCH  | `/admin/coordinators/{coordinator_id}` | `SYSTEM_ADMIN`              | Suspend or reactivate a coordinator            |
 | POST   | `/admin/coordinators/{coordinator_id}/temporary-password` | `SYSTEM_ADMIN` | New temporary password           |
+| POST, GET | `/admin/orphanage-staff`        | `SYSTEM_ADMIN`                  | Create or list orphanage and boarding school staff |
+| PATCH  | `/admin/orphanage-staff/{staff_id}` | `SYSTEM_ADMIN`                 | Suspend or reactivate a staff member           |
+| POST   | `/admin/orphanage-staff/{staff_id}/temporary-password` | `SYSTEM_ADMIN` | New temporary password              |
 | GET    | `/users/{user_id}`                 | Self, coordinator, admin (see below) | Account data of a user                    |
 | GET    | `/health`                          | Anyone                          | Service and database status                    |
 
@@ -194,28 +197,30 @@ whether the email exists.
 
 If the password is correct but is a temporary one that has expired, it returns `403`.
 
-### Coordinator accounts
+### Coordinator and orphanage staff accounts
 
-Coordinators cannot register themselves. The administrator creates each account:
+Coordinators and staff of orphanages and boarding schools cannot register themselves. The administrator creates each account:
 
-1. Add the organisation: `POST /admin/organisations` with `{"name": "...", "city": "..."}`.
-2. Create the coordinator: `POST /admin/coordinators` with `email`, `first_name`, `last_name`, optional
+1. Add the organisation: `POST /admin/organisations` with `{"name": "...", "type": "...", "city": "..."}`.
+   The type is `NGO`, `ORPHANAGE` or `BOARDING_SCHOOL`. `GET /admin/organisations?type=ORPHANAGE` filters the list.
+2. Create the account: `POST /admin/coordinators` (organisation of type `NGO`) or `POST /admin/orphanage-staff`
+   (`ORPHANAGE` or `BOARDING_SCHOOL`) with `email`, `first_name`, `last_name`, optional
    `patronymic` and `organisation_id`. The server sets the role.
 3. The response contains `temporary_password` and `expires_at`. The password is shown only once and only its
    hash is stored. The administrator passes it on privately; the service does not send emails yet.
-4. The coordinator signs in. While `must_change_password` is `true`, every other protected endpoint returns
+4. The user signs in. While `must_change_password` is `true`, every other protected endpoint returns
    `403`.
-5. The coordinator calls `POST /auth/change-password` with
+5. The user calls `POST /auth/change-password` with
    `{"current_password": "...", "new_password": "..."}` (`204` on success).
 
 If the temporary password is lost or has expired, the administrator creates a new one. `PATCH
-/admin/coordinators/{coordinator_id}` with `{"is_active": false}` suspends an account at once, also for a
-coordinator who is signed in.
+/admin/coordinators/{coordinator_id}` or `/admin/orphanage-staff/{staff_id}` with `{"is_active": false}` suspends
+an account at once, even if the user is signed in.
 
 Changing a password does not cancel access tokens issued earlier; they expire after 15 minutes at most.
 
-Errors: `409` for an organisation name or email that already exists, `422` for invalid fields or an unknown
-organisation, `404` if the ID is not a coordinator.
+Errors: `409` for an organisation name or email that already exists, `422` for invalid fields, an unknown
+organisation or one of the wrong type, `404` if the ID does not belong to an account of that kind.
 
 ### POST /api/v1/mentors/me/documents
 
@@ -309,14 +314,15 @@ Other errors use `{"detail": "<message>"}` with the status codes `401` (not sign
 - Mentor applicants cannot read mentee accounts or call coordinator endpoints (`403`).
 - Mentors do not belong to an organisation: every coordinator can see every mentor applicant and application.
 - Coordinators see other users (for example mentees) only within their own organisation (FR-18).
-- Only the system administrator can manage organisations and coordinators. Administrators cannot be created or
+- Only the system administrator can manage organisations, coordinators and orphanage staff. Administrators cannot be created or
   changed through the API.
 - Asking for another user's ID as an applicant returns `403` whether or not the user exists.
 
 ## Not implemented yet
 
 - Resetting the administrator's password and adding more administrators
-- Moving a coordinator to another organisation, and editing organisations
+- Registration of minor mentees by orphanage staff, and consent records (FR-02, FR-13)
+- Moving a user to another organisation, and editing organisations
 - Email confirmation and password reset (FR-14)
 - Sign-in throttling / account lockout (NFR-01)
 - Refresh tokens

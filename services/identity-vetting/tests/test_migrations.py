@@ -59,3 +59,19 @@ def test_existing_users_keep_their_passwords_after_migration_0003():
             text("SELECT password_hash, must_change_password, temporary_password_expires_at FROM users")
         ).one()
     assert row == ("x", False, None)
+
+
+def test_existing_organisations_become_ngos_after_migration_0004():
+    config = alembic_config()
+    command.downgrade(config, "0003")
+    try:
+        with engine.begin() as conn:
+            conn.execute(
+                text("INSERT INTO organisations (id, name, city, created_at) VALUES (:id, 'Old', 'Almaty', now())"),
+                {"id": USER_ID},
+            )
+    finally:
+        command.upgrade(config, "head")
+
+    with engine.connect() as conn:
+        assert conn.execute(text("SELECT name, type FROM organisations")).one() == ("Old", "NGO")
