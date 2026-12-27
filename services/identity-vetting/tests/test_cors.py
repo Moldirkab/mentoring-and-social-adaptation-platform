@@ -18,7 +18,7 @@ def preflight(client, origin: str, method: str = "PUT"):
     )
 
 
-@pytest.mark.parametrize("method", ["GET", "POST", "PUT", "DELETE"])
+@pytest.mark.parametrize("method", ["GET", "POST", "PUT", "PATCH", "DELETE"])
 def test_web_client_is_allowed(client, method):
     response = preflight(client, CLIENT, method)
     assert response.status_code == 200

@@ -21,14 +21,16 @@ router = APIRouter(prefix="/api/v1/auth", tags=["auth"])
 @router.post(
     "/login",
     response_model=TokenResponse,
-    summary="Sign in with email and password",
+    summary="Sign in with email (or a child's username) and password",
     responses={
         401: {"description": "Invalid email or password (generic message)"},
         403: {"description": "The temporary password has expired"},
     },
 )
 def login(body: LoginRequest, db: Session = Depends(get_db)) -> TokenResponse:
-    user = db.scalar(select(User).where(User.email == body.email.lower()))
+    # A username never contains "@", so the two cannot be confused.
+    login = body.email.lower()
+    user = db.scalar(select(User).where((User.email if "@" in login else User.username) == login))
     password_ok = verify_password(body.password, user.password_hash if user else None)
     if user is None or not password_ok or not user.is_active:
         # Same message for every failure, so the response does not reveal whether the email exists.
@@ -40,7 +42,7 @@ def login(body: LoginRequest, db: Session = Depends(get_db)) -> TokenResponse:
     ):
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
-            detail="Your temporary password has expired. Ask an administrator for a new one",
+            detail="Your temporary password has expired. Ask the person who created your account for a new one",
         )
 
     token = create_access_token(user.id, user.role.value, user.organisation_id)

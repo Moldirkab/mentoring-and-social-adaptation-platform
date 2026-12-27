@@ -2,18 +2,17 @@
 
 import uuid
 from collections.abc import Collection
-from datetime import timedelta
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
 from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, joinedload
 
-from app.config import get_settings
+from app.accounts import set_temporary_password
 from app.db import get_db
 from app.dependencies import require_roles
 from app.errors import field_error
-from app.models import CHILD_INSTITUTIONS, Organisation, OrganisationType, Role, User, utcnow
+from app.models import CHILD_INSTITUTIONS, Organisation, OrganisationType, Role, User
 from app.schemas import (
     AccountStatusUpdate,
     CoordinatorCreate,
@@ -26,7 +25,6 @@ from app.schemas import (
     OrphanageStaffWithPassword,
     TemporaryPassword,
 )
-from app.security import generate_temporary_password, hash_password
 
 router = APIRouter(
     prefix="/api/v1/admin",
@@ -34,16 +32,6 @@ router = APIRouter(
     dependencies=[Depends(require_roles(Role.SYSTEM_ADMIN))],
     responses={403: {"description": "Only system administrators can use this endpoint"}},
 )
-
-
-def _set_temporary_password(user: User) -> TemporaryPassword:
-    """Replace the password. The plain value is returned once and never stored."""
-    password = generate_temporary_password()
-    expires_at = utcnow() + timedelta(hours=get_settings().temporary_password_hours)
-    user.password_hash = hash_password(password)
-    user.must_change_password = True
-    user.temporary_password_expires_at = expires_at
-    return TemporaryPassword(temporary_password=password, expires_at=expires_at)
 
 
 def _create_account(
@@ -68,7 +56,7 @@ def _create_account(
         patronymic=body.patronymic,
         city=organisation.city,
     )
-    temporary = _set_temporary_password(user)
+    temporary = set_temporary_password(user)
     db.add(user)
     try:
         db.commit()
@@ -186,7 +174,7 @@ def reset_coordinator_password(
     coordinator_id: uuid.UUID, response: Response, db: Session = Depends(get_db)
 ) -> TemporaryPassword:
     """The old password stops working. The new one is shown only in this response."""
-    temporary = _set_temporary_password(_get_account(coordinator_id, Role.NGO_COORDINATOR, db))
+    temporary = set_temporary_password(_get_account(coordinator_id, Role.NGO_COORDINATOR, db))
     db.commit()
     response.headers["Cache-Control"] = "no-store"
     return temporary
@@ -244,7 +232,7 @@ def reset_orphanage_staff_password(
     staff_id: uuid.UUID, response: Response, db: Session = Depends(get_db)
 ) -> TemporaryPassword:
     """The old password stops working. The new one is shown only in this response."""
-    temporary = _set_temporary_password(_get_account(staff_id, Role.ORPHANAGE_STAFF, db))
+    temporary = set_temporary_password(_get_account(staff_id, Role.ORPHANAGE_STAFF, db))
     db.commit()
     response.headers["Cache-Control"] = "no-store"
     return temporary

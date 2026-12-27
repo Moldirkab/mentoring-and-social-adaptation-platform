@@ -1,17 +1,15 @@
 """Mentor self-registration and the applicant's own application and documents."""
 
 import uuid
-from pathlib import PurePath
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Response, UploadFile, status
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from app.config import get_settings
 from app.db import get_db
 from app.dependencies import require_roles
-from app.document_links import Disposition, create_link, storage_unavailable
+from app.document_links import Disposition, create_link
 from app.errors import field_error
 from app.models import (
     ApplicationStatus,
@@ -35,7 +33,8 @@ from app.schemas import (
     MentorRegistrationResponse,
 )
 from app.security import hash_password
-from app.storage import Storage, StorageError, StorageUnavailableError, get_storage
+from app.storage import Storage, get_storage
+from app.uploads import delete_documents, read_document, store_document
 
 router = APIRouter(prefix="/api/v1/mentors", tags=["mentors"])
 
@@ -48,20 +47,6 @@ _USER_FIELDS = {"first_name", "last_name", "patronymic", "birth_date", "phone", 
 # Date of the consent text shown to applicants (frontend/src/locales, "consent.text").
 # Change it together with the text, so that it is always known what a person agreed to.
 CONSENT_VERSION = "2026-12-27"
-
-# File signatures ("magic bytes") of the accepted document formats.
-_SIGNATURES: list[tuple[bytes, str, str]] = [
-    (b"%PDF-", "application/pdf", ".pdf"),
-    (b"\xff\xd8\xff", "image/jpeg", ".jpg"),
-    (b"\x89PNG\r\n\x1a\n", "image/png", ".png"),
-]
-
-
-def _detect_file_type(data: bytes) -> tuple[str, str] | None:
-    for signature, content_type, extension in _SIGNATURES:
-        if data.startswith(signature):
-            return content_type, extension
-    return None
 
 
 def _get_own_application(user: User, db: Session) -> MentorApplication:
@@ -98,17 +83,6 @@ def _missing_documents(application: MentorApplication, profile: MentorProfile) -
     uploaded = {d.document_type for d in application.documents}
     required = required_documents(profile.marital_status, profile.separated_from_spouse)
     return [t for t in required if t not in uploaded]
-
-
-def _delete_documents(documents: list[MentorDocument], db: Session, storage: Storage) -> None:
-    """Delete files first: if the storage fails, the records stay and the user can try again."""
-    try:
-        for document in documents:
-            storage.delete(document.storage_key)
-    except StorageError:
-        raise storage_unavailable()
-    for document in documents:
-        db.delete(document)
 
 
 @router.post(
@@ -242,7 +216,7 @@ def update_my_draft(
     """
     application = _lock_own_draft(user, db)
     if body.marital_status != MaritalStatus.MARRIED:
-        _delete_documents([d for d in application.documents if d.owner == DocumentOwner.SPOUSE], db, storage)
+        delete_documents([d for d in application.documents if d.owner == DocumentOwner.SPOUSE], db, storage)
 
     for field, value in body.model_dump().items():
         target = user if field in _USER_FIELDS else user.mentor_profile
@@ -306,24 +280,7 @@ def upload_document(
     `SPOUSE_*` types are accepted only if the applicant is `MARRIED`.
     Uploading never changes the application status: approval is a coordinator's decision.
     """
-    max_bytes = get_settings().max_upload_bytes
-    # Read at most one byte more than allowed, so huge files are not loaded into memory.
-    data = file.file.read(max_bytes + 1)
-    if len(data) == 0:
-        raise field_error("file", "File is empty")
-    if len(data) > max_bytes:
-        raise HTTPException(
-            status_code=413,
-            detail=f"File is larger than {get_settings().max_upload_mb} MB",
-        )
-
-    detected = _detect_file_type(data)
-    if detected is None:
-        raise HTTPException(
-            status_code=status.HTTP_415_UNSUPPORTED_MEDIA_TYPE,
-            detail="Only PDF, JPG and PNG files are accepted",
-        )
-    content_type, extension = detected
+    checked = read_document(file, "file")
 
     application = _lock_own_draft(user, db)
     if (
@@ -332,25 +289,16 @@ def upload_document(
     ):
         raise field_error("document_type", "Spouse documents are accepted only from married applicants")
 
-    # The key never contains user input, so a file name cannot reach other folders.
     document_id = uuid.uuid4()
-    storage_key = f"mentor-applications/{application.id}/{document_id}{extension}"
-    original_filename = PurePath(file.filename or "document").name[:255]
-
-    try:
-        storage.save(storage_key, data, content_type)
-    except StorageUnavailableError:
-        raise storage_unavailable()
-    except StorageError:
-        raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail="Could not store the file")
+    storage_key = store_document(checked, f"mentor-applications/{application.id}", document_id, storage)
 
     document = MentorDocument(
         id=document_id,
         application_id=application.id,
         document_type=document_type,
-        original_filename=original_filename,
-        content_type=content_type,
-        size_bytes=len(data),
+        original_filename=checked.original_filename,
+        content_type=checked.content_type,
+        size_bytes=len(checked.data),
         storage_key=storage_key,
         uploaded_by_id=user.id,
     )
@@ -419,5 +367,5 @@ def delete_my_document(
     document = db.get(MentorDocument, document_id)
     if document is None or document.application_id != application.id:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Document not found")
-    _delete_documents([document], db, storage)
+    delete_documents([document], db, storage)
     db.commit()

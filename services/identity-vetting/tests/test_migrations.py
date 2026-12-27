@@ -1,5 +1,7 @@
+import pytest
 from alembic import command
 from sqlalchemy import text
+from sqlalchemy.exc import IntegrityError
 
 from app.db import engine
 from tests.conftest import alembic_config
@@ -102,3 +104,33 @@ def test_existing_applications_keep_their_status_after_migration_0005():
     with engine.connect() as conn:
         row = conn.execute(text("SELECT status, submitted_at, consent_given_at FROM mentor_applications")).one()
     assert row == ("PENDING", None, None)
+
+
+def test_existing_users_keep_their_emails_after_migration_0006():
+    config = alembic_config()
+    command.downgrade(config, "0005")
+    try:
+        with engine.begin() as conn:
+            conn.execute(
+                text(
+                    "INSERT INTO users (id, email, password_hash, role, first_name, last_name, is_active, created_at) "
+                    "VALUES (:id, 'old@example.org', 'x', 'ORPHANAGE_STAFF', 'Old', 'Staff', true, now())"
+                ),
+                {"id": USER_ID},
+            )
+    finally:
+        command.upgrade(config, "head")
+
+    with engine.connect() as conn:
+        assert conn.execute(text("SELECT email, username FROM users")).one() == ("old@example.org", None)
+
+
+def test_account_without_email_and_username_is_not_possible():
+    with pytest.raises(IntegrityError), engine.begin() as conn:
+        conn.execute(
+            text(
+                "INSERT INTO users (id, password_hash, role, first_name, last_name, is_active, created_at) "
+                "VALUES (:id, 'x', 'MENTEE_MINOR', 'No', 'Login', true, now())"
+            ),
+            {"id": USER_ID},
+        )

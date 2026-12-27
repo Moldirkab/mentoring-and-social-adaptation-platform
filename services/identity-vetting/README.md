@@ -11,14 +11,17 @@ Responsible for user identity, authentication, authorization, and mentor verific
 **Implemented so far:** mentor self-registration, sign-in, the applicant's own application and
 document uploads, private document storage in MinIO with temporary links, the coordinator's list of
 applications and their documents, organisations, coordinator and orphanage staff accounts managed by the administrator,
-temporary passwords, and role/organisation checks.
+temporary passwords, registration of children by staff of their institution, self-registration of
+graduates with the coordinator's decision, an audit log of access to children's
+data, and role/organisation checks.
 
 ## Folders
 
 - `app/` — service source code
-  - `routers/` — API endpoints (`auth`, `mentors`, `coordinator`, `admin`, `users`)
+  - `routers/` — API endpoints (`auth`, `mentors`, `mentees`, `graduates`, `coordinator`, `admin`, `users`)
   - `storage/` — storage interface (`base.py`), MinIO (`minio.py`) and a local private folder (`local.py`)
-  - `document_links.py` — temporary links to documents
+  - `document_links.py` — temporary links to documents; `uploads.py` — checks of uploaded files
+  - `accounts.py` — temporary passwords; `audit.py` — audit log
   - `models.py`, `schemas.py`, `security.py`, `dependencies.py`, `errors.py`, `seed.py`
   - `create_admin.py` — command that creates the first system administrator
 - `migrations/` — Alembic database migrations
@@ -145,6 +148,20 @@ The full, always up-to-date description is the generated OpenAPI specification a
 | POST, GET | `/admin/orphanage-staff`        | `SYSTEM_ADMIN`                  | Create or list orphanage and boarding school staff |
 | PATCH  | `/admin/orphanage-staff/{staff_id}` | `SYSTEM_ADMIN`                 | Suspend or reactivate a staff member           |
 | POST   | `/admin/orphanage-staff/{staff_id}/temporary-password` | `SYSTEM_ADMIN` | New temporary password              |
+| POST, GET | `/mentees`                      | `ORPHANAGE_STAFF`               | Register or list the children of own institution |
+| GET, PATCH | `/mentees/{mentee_id}`         | `ORPHANAGE_STAFF`               | A child's profile; suspend or reactivate       |
+| GET    | `/mentees/{mentee_id}/consent/link` | `ORPHANAGE_STAFF`              | Temporary link to the consent scan             |
+| POST   | `/mentees/{mentee_id}/temporary-password` | `ORPHANAGE_STAFF`        | New temporary password                         |
+| POST   | `/graduates/register`              | Anyone                          | Create an account and a draft application of a graduate |
+| GET, PUT | `/graduates/me`                  | `GRADUATE_CANDIDATE`, `MENTEE_GRADUATE` | Own application; change it             |
+| POST   | `/graduates/me/submit`             | same                            | Submit the application for review              |
+| POST   | `/graduates/me/documents`          | same                            | Upload a document                              |
+| DELETE | `/graduates/me/documents/{document_id}` | same                       | Delete a document                              |
+| GET    | `/graduates/me/documents/{document_id}/link` | same                  | Temporary link to an own document              |
+| GET    | `/coordinator/graduate-applications` | `NGO_COORDINATOR`             | Submitted applications of graduates            |
+| GET    | `/coordinator/graduate-applications/{application_id}` | `NGO_COORDINATOR` | One application and its documents         |
+| GET    | `/coordinator/graduate-applications/{application_id}/documents/{document_id}/link` | `NGO_COORDINATOR` | Temporary link to a document |
+| POST   | `/coordinator/graduate-applications/{application_id}/decision` | `NGO_COORDINATOR` | Approve or reject            |
 | GET    | `/users/{user_id}`                 | Self, coordinator, admin (see below) | Account data of a user                    |
 | GET    | `/health`                          | Anyone                          | Service and database status                    |
 
@@ -205,7 +222,7 @@ Errors: `409` if the email is already registered, `422` for validation errors.
 
 ### POST /api/v1/auth/login
 
-Body: `{"email": "...", "password": "..."}`. Returns
+Body: `{"email": "...", "password": "..."}`. A child can send their username in the field `email`. Returns
 `{"access_token": "...", "token_type": "bearer", "expires_in": 900, "must_change_password": false}`.
 Any failure returns `401 {"detail": "Invalid email or password"}`, so the response does not reveal
 whether the email exists.
@@ -236,6 +253,65 @@ Changing a password does not cancel access tokens issued earlier; they expire af
 
 Errors: `409` for an organisation name or email that already exists, `422` for invalid fields, an unknown
 organisation or one of the wrong type, `404` if the ID does not belong to an account of that kind.
+
+### Registration of children (`/api/v1/mentees`)
+
+Only staff of an orphanage or boarding school can register children, and only in their own institution (FR-02).
+`POST /mentees` is `multipart/form-data`:
+
+| Field                      | Rules                                                                              |
+| -------------------------- | ---------------------------------------------------------------------------------- |
+| `first_name`, `last_name`  | 1–100 characters                                                                   |
+| `patronymic`               | Optional                                                                           |
+| `birth_date`               | The child must be from 10 to 17 years old                                          |
+| `username`                 | 3–30 characters: Latin letters, digits, `.`, `-`, `_`; starts with a letter; unique |
+| `email`, `phone`           | Optional; the email must be unique                                                 |
+| `consent_given_by`         | Full name of the child's legal representative                                      |
+| `consent_relationship`     | `INSTITUTION_HEAD` \| `PARENT` \| `GUARDIAN`                                       |
+| `consent_date`             | Not in the future                                                                  |
+| `consent_reference_number` | Number of the signed consent; required if there is no scan                         |
+| `consent_scan`             | PDF, JPG or PNG up to 10 MB; required if there is no reference number              |
+
+The account (role `MENTEE_MINOR`) is active at once. The response contains `temporary_password`, shown only once; it
+works like the temporary passwords of coordinators and staff, but the child gets a new one from the staff.
+
+- **Duplicates.** `409` if the username or email is taken, or if the institution already has a child with the same name
+  and birth date. Children with different patronymics are not duplicates.
+- **Access.** Staff of another institution get `404`, other roles `403`. Coordinators do not see children yet, because
+  NGOs and institutions are not linked. The administrator sees only the account data in `GET /users/{user_id}`.
+- **Audit log.** Registration, every opened profile or consent scan, suspension, reactivation and a new password are saved
+  in the table `audit_log` with the user, the child and the time (NFR-02). The API cannot read, change or delete it.
+- **Not collected:** IIN, health and family information.
+
+Why consent is needed: the Law on Personal Data (No. 94-V, articles 7 and 8) requires the consent of the person or their
+legal representative. The child's own consent is required when a mentor is assigned (Order No. 97, paragraph 17), so it
+belongs to pairs. Checked on 27 December 2026; it is not legal advice.
+
+### Registration of graduates (`/api/v1/graduates`)
+
+Graduates of orphanages and boarding schools aged 18–23 register themselves and prove their stay in an institution:
+
+```text
+register → DRAFT → (documents, corrections) → submit → PENDING → APPROVED
+                                                  ↑         ↓
+                                                  └──── REJECTED (with a comment)
+```
+
+`POST /graduates/register` (JSON): `email`, `password`, `first_name`, `last_name`, optional `patronymic`, `birth_date`,
+`phone`, `city`, `institution_name`, `graduation_year` and `personal_data_consent` (must be `true`; the time and the
+version of the text are saved). Someone under 18 gets `422` and an explanation: only staff of the institution can
+register them.
+
+- **Documents.** At least one of `INSTITUTION_CERTIFICATE`, `GUARDIANSHIP_DOCUMENT` or `SCHOOL_LEAVING_CERTIFICATE`; PDF,
+  JPG or PNG up to 10 MB, 10 files at most. IIN and identity documents are not collected. The list is a decision of this
+  project, not a legal requirement.
+- **Role.** `GRADUATE_CANDIDATE` until the approval, then `MENTEE_GRADUATE`. The new role is in the access token after the
+  next sign-in; this service always reads the role from the database.
+- **Decision.** `{"decision": "APPROVED"}` adds the graduate to the coordinator's NGO.
+  `{"decision": "REJECTED", "comment": "..."}` needs a comment; the graduate can then correct the application and submit it
+  again. Who decided and when is saved, but only for the last decision. `409` if the application is not `PENDING`.
+- **Access.** Every coordinator sees `PENDING` and `REJECTED` applications. After the approval only coordinators of the
+  graduate's NGO see them. Drafts are visible only to the graduate.
 
 ### POST /api/v1/mentors/me/documents
 
@@ -350,10 +426,11 @@ Other errors use `{"detail": "<message>"}` with the status codes `401` (not sign
 ## Not implemented yet
 
 - Resetting the administrator's password and adding more administrators
-- Registration of minor mentees by orphanage staff, and consent records (FR-02, FR-13)
+- Correcting a child's data after registration, and moving a child who turns 18 to the graduate role
+- Consents and the agreement needed for a minor's pair (FR-13); pairs do not exist yet
 - Moving a user to another organisation, and editing organisations
 - Email confirmation and password reset (FR-14)
 - Sign-in throttling / account lockout (NFR-01)
 - Refresh tokens
-- Coordinator review: verifying documents, approving or rejecting applications, notifications (FR-04)
-- Audit log of document views and administrator actions (NFR-02, FR-19)
+- Coordinator review of mentor applications (FR-04), and notifications about decisions (FR-12)
+- Audit log of views of mentors' documents and of administrator actions (NFR-02, FR-19), and a way to read the log
