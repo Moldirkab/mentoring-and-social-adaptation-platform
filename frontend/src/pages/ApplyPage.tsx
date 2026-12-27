@@ -267,7 +267,7 @@ export function ApplyPage() {
 
       {view === 'loading' && <p role="status">{t('common.loading')}</p>}
 
-      {view === 'signIn' && <ApplicantSignIn email={form.email} notice={notice} onSignedIn={(application) => openApplication(application)} onBack={startNew} />}
+      {view === 'signIn' && <ApplicantSignIn email={form.email} notice={notice} load={() => api.getMe()} errorKey={mentorErrorKey} onSignedIn={(application) => openApplication(application)} onBack={startNew} />}
 
       {view === 'submitted' && me && (
         <ApplicationView me={me} justSubmitted={justSubmitted} onChange={update} onSignOut={signOut} onStale={(e) => void handleStale(e)} />

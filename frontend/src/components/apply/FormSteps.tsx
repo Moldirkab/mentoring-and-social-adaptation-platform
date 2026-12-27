@@ -88,9 +88,18 @@ export function MentoringStep({ form, errors, set }: StepProps) {
   );
 }
 
-export function AccountStep({ form, errors, set, consentGivenAt }: StepProps & { consentGivenAt: string | null | undefined }) {
+type AccountForm = Pick<MentorForm, 'email' | 'password' | 'passwordRepeat' | 'consent'>;
+
+/** Email, password and consent. Used by mentors and graduates, each with their own consent text. */
+export function AccountStep({ form, errors, set, consentGivenAt, consentText = 'consent.text' }: {
+  form: AccountForm;
+  errors: Partial<Record<keyof AccountForm, MessageKey>>;
+  set: { (key: 'email' | 'password' | 'passwordRepeat', value: string): void; (key: 'consent', value: boolean): void };
+  consentGivenAt: string | null | undefined;
+  consentText?: MessageKey;
+}) {
   const { t, formatDateTime } = useI18n();
-  const err = useErrorText(errors);
+  const err = (key: keyof AccountForm) => errors[key] && t(errors[key]);
   // The account already exists: the email and password are no longer part of this form.
   if (consentGivenAt !== undefined) {
     return (
@@ -109,7 +118,7 @@ export function AccountStep({ form, errors, set, consentGivenAt }: StepProps & {
         <TextField label={t('fields.passwordRepeat')} type="password" autoComplete="new-password" value={form.passwordRepeat} onChange={(e) => set('passwordRepeat', e.target.value)} error={err('passwordRepeat')} required />
       </div>
       <h3 className="subhead">{t('consent.title')}</h3>
-      <p className="consent-text">{t('consent.text')}</p>
+      <p className="consent-text">{t(consentText)}</p>
       <CheckField label={t('apply.consentData')} checked={form.consent} onChange={(v) => set('consent', v)} error={err('consent')} />
     </>
   );

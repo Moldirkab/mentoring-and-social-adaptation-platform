@@ -23,6 +23,10 @@ export class MentorApi extends ApiClient {
     return this.request<MentorMe>('/mentors/me/submit', { method: 'POST' });
   }
 
+  async listDocuments() {
+    return (await this.getMe()).documents;
+  }
+
   uploadDocument(type: DocumentType, file: File, onProgress: (sent: number) => void) {
     const body = new FormData();
     body.append('document_type', type);

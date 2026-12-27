@@ -1,11 +1,18 @@
 import { useState, type FormEvent } from 'react';
-import { mentorErrorKey, useMentorApi } from '../../api/mentorApi';
-import type { MentorMe } from '../../api/mentorTypes';
+import { useMentorApi } from '../../api/mentorApi';
 import { useI18n, type MessageKey } from '../../i18n/I18nProvider';
 import { Button, TextField } from '../ui';
 
 /** Sign-in of a registered applicant, to upload documents and see the status. */
-export function ApplicantSignIn({ email: initialEmail, notice, onSignedIn, onBack }: { email: string; notice: MessageKey | null; onSignedIn: (me: MentorMe) => void; onBack: () => void }) {
+export function ApplicantSignIn<T>({ email: initialEmail, notice, load, errorKey, onSignedIn, onBack }: {
+  email: string;
+  notice: MessageKey | null;
+  /** Loads the application after the sign-in. It fails for users of other roles. */
+  load: () => Promise<T>;
+  errorKey: (error: unknown) => MessageKey;
+  onSignedIn: (application: T) => void;
+  onBack: () => void;
+}) {
   const { t } = useI18n();
   const api = useMentorApi();
   const [email, setEmail] = useState(initialEmail);
@@ -23,10 +30,10 @@ export function ApplicantSignIn({ email: initialEmail, notice, onSignedIn, onBac
     setBusy(true);
     try {
       await api.signIn(email, password);
-      onSignedIn(await api.getMe());
+      onSignedIn(await load());
     } catch (error) {
       api.signOut();
-      setErrors({ form: mentorErrorKey(error) });
+      setErrors({ form: errorKey(error) });
       setBusy(false);
     }
   };

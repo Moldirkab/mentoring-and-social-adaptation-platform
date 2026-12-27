@@ -1,8 +1,8 @@
-import { useEffect } from 'react';
+import { useMentorApi } from '../../api/mentorApi';
 import type { DocumentType, MentorDocument, MentorMe } from '../../api/mentorTypes';
 import { useI18n } from '../../i18n/I18nProvider';
 import { Badge, ProgressBar } from '../ui';
-import { DocumentCard } from './DocumentCard';
+import { DocumentCard, useNoFileDrop } from './DocumentCard';
 import { expectedDocuments } from './form';
 
 function countRequired(me: MentorMe) {
@@ -21,6 +21,7 @@ export function DocumentsSection({ me, onChange, onBusy, onStale }: {
   me: MentorMe; onChange: (update: (me: MentorMe) => MentorMe) => void; onBusy: (busy: boolean) => void; onStale: (error: unknown) => void;
 }) {
   const { t } = useI18n();
+  const api = useMentorApi();
   const { done, total } = countRequired(me);
   const editable = me.status === 'DRAFT';
   const expected = expectedDocuments(me);
@@ -33,17 +34,7 @@ export function DocumentsSection({ me, onChange, onBusy, onStale }: {
     { title: 'documents.spouseGroup', items: required.filter((d) => isSpouse(d.type)) },
   ] as const;
 
-  // A file dropped next to a card would replace this page and end the applicant's session.
-  useEffect(() => {
-    if (!editable) return;
-    const stop = (e: Event) => e.preventDefault();
-    window.addEventListener('dragover', stop);
-    window.addEventListener('drop', stop);
-    return () => {
-      window.removeEventListener('dragover', stop);
-      window.removeEventListener('drop', stop);
-    };
-  }, [editable]);
+  useNoFileDrop(editable);
 
   const setDocuments = (change: (documents: MentorDocument[]) => MentorDocument[]) => onChange((prev) => {
     const documents = change(prev.documents);
@@ -56,6 +47,7 @@ export function DocumentsSection({ me, onChange, onBusy, onStale }: {
       {items.map(({ type, required: isRequired }) => (
         <DocumentCard
           key={type}
+          api={api}
           type={type}
           required={isRequired}
           documents={me.documents.filter((d) => d.document_type === type)}
