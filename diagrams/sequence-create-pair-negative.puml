@@ -1,0 +1,75 @@
+@startuml sequence-create-pair-negative
+mainframe **sd** Create a pair: negative cases
+skinparam shadowing false
+skinparam defaultFontName Arial
+skinparam defaultFontSize 14
+skinparam maxMessageSize 230
+skinparam ParticipantPadding 12
+skinparam sequence {
+  ArrowColor #333333
+  LifeLineBorderColor #777777
+  LifeLineBackgroundColor #BBD6F2
+  ParticipantBackgroundColor #DCEBFA
+  ParticipantBorderColor #1F3864
+  GroupBackgroundColor #EFEFEF
+  GroupBorderColor #555555
+  ReferenceBackgroundColor #FFFFFF
+  ReferenceBorderColor #555555
+}
+hide footbox
+
+' Arrows:  ->  synchronous    ->>  asynchronous    -->>  return    A -> A  self-message
+' Object names:  "name : Class" = named object,  ": Class" = anonymous object
+
+actor "Coordinator" as C
+participant ": PairPage" as UI <<boundary>>
+participant "pairController : PairController" as PC <<controller>>
+participant "identity : IdentityClient" as ID <<boundary>>
+participant "pairs : PairRepository" as R <<entity>>
+
+ref over C, UI
+  sd Sign in
+  (user has a valid token)
+end ref
+
+C -> UI ++ : selectMentor(mentorId)
+UI -> PC ++ : createPair(menteeId, mentorId)
+PC -> PC : checkRoleAndOrganisation(token)
+
+alt Security: wrong role, or mentee of another organisation
+  PC -->> UI : 403 Forbidden
+  UI -->> C : "You do not have access"
+
+else Reliability: Identity & Vetting does not answer
+  group loop (1, 3) [no answer]
+    PC ->x ID : isMentorApproved(mentorId)
+    PC -> PC : waitTimeout()
+  end
+  PC -->> UI : 503 Service Unavailable
+  UI -->> C : "Try again later"
+
+else Business rule: mentor is not approved
+  PC -> ID ++ : isMentorApproved(mentorId)
+  ID -->> PC -- : false
+  PC -->> UI : 409 Conflict
+  UI -->> C : "Mentor is not approved"
+
+else Business rule: mentor or mentee already has an active pair
+  PC -> ID ++ : isMentorApproved(mentorId)
+  ID -->> PC -- : true
+  PC -> R ++ : hasActivePair(mentorId, menteeId)
+  R -->> PC -- : true
+  PC -->> UI : 409 Conflict
+  UI -->> C : "An active pair already exists"
+end
+deactivate PC
+
+note over C, R
+  Result of every negative case: no pair is saved, no event is sent, the chat stays closed
+end note
+
+opt coordinator wants to choose another mentor
+  C -> UI : backToRecommendations()
+end
+deactivate UI
+@enduml

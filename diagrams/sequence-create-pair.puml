@@ -1,0 +1,44 @@
+@startuml sequence-create-pair
+mainframe **sd** Create a pair
+hide footbox
+skinparam shadowing false
+skinparam defaultFontName Arial
+skinparam defaultFontSize 16
+skinparam ParticipantPadding 22
+skinparam SequenceMessageAlign left
+skinparam sequence {
+  ArrowColor #333333
+  LifeLineBorderColor #1F3864
+  LifeLineBackgroundColor #B7D3F0
+  ParticipantBackgroundColor #DCEBFA
+  ParticipantBorderColor #1F3864
+  GroupBackgroundColor #EEEEEE
+}
+
+actor "Coordinator" as C
+participant ":WebClient" as W
+participant ":MatchingAndPairs" as M
+participant ":IdentityAndVetting" as I
+database "matching_db" as D
+
+C -> W ++ : selectMentee(menteeId)
+W -> M ++ : getRecommendations(menteeId)
+M -> M : filterAndScoreMentors()
+W <-- M -- : top 5 mentors with scores
+C <-- W -- : show top 5 mentors
+
+C -> W ++ : selectMentor(mentorId)
+W -> M ++ : createPair(menteeId, mentorId)
+M -> I ++ : isMentorApproved(mentorId)
+M <-- I -- : true
+M -> D ++ : hasActivePair(mentorId, menteeId)
+M <-- D -- : false
+
+alt mentee is a graduate
+  M -> D : savePair(ACTIVE)
+else mentee is a minor
+  M -> D : savePair(INACTIVE), wait for consents
+end
+W <-- M -- : pair and its status
+C <-- W -- : show pair status
+@enduml

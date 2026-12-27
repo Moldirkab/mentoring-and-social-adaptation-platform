@@ -1,0 +1,112 @@
+@startuml components-vertical
+
+' ==================== STYLE ====================
+top to bottom direction
+skinparam linetype ortho
+skinparam componentStyle uml2
+skinparam shadowing false
+skinparam defaultFontName Arial
+skinparam defaultFontSize 18
+skinparam ArrowColor #444444
+skinparam ArrowFontSize 17
+skinparam nodesep 60
+skinparam ranksep 48
+skinparam component {
+  BackgroundColor #DCEBFA
+  BorderColor #1F3864
+}
+skinparam node {
+  BackgroundColor #F7F7F7
+  BorderColor #555555
+}
+
+' ==================== NODES, COMPONENTS, PORTS ====================
+' A node is drawn as a 3D box. The spaces after a node name move the name to the left.
+' portin  = port on the top side of a component
+' portout = port on the bottom side of a component
+' Each connection has its own port, so the lines stay straight.
+
+node "User device" {
+  component "Web Client (React)" <<component>> as WEB {
+    portout " " as web_api
+  }
+}
+
+node "Docker Compose host                                                                                          " as HOST {
+
+  component "API Gateway (Traefik)" <<component>> as GW {
+    portin " " as gw_in
+    portout " " as gw_id
+    portout " " as gw_auth
+    portout " " as gw_match
+    portout " " as gw_chat
+  }
+
+  component "Matching & Pairs" <<component>> as MP {
+    portin " " as mp_api
+    portout " " as mp_mentor
+    portout " " as mp_db
+    portout " " as mp_pair
+    portout " " as mp_event
+  }
+
+  component "Identity & Vetting" <<component>> as IDV {
+    portin " " as idv_api
+    portin " " as idv_auth
+    portin " " as idv_mentor
+    portout " " as idv_files
+    portout " " as idv_db
+    portout " " as idv_mail
+  }
+
+  component "Engagement & Safety" <<component>> as ES {
+    portin " " as es_pair
+    portin " " as es_event
+    portin " " as es_api
+    portout " " as es_db
+    portout " " as es_mail
+  }
+
+  component "MinIO" <<component>> as S3
+  node "PostgreSQL 16                              " as PG {
+    component "identity_db" <<component>> as DB1
+    component "matching_db" <<component>> as DB2
+    component "engagement_db" <<component>> as DB3
+  }
+
+}
+
+component "Email service" <<external>> as MAIL
+
+' ==================== CONNECTORS ====================
+' Assembly connector:  consumer -(0- provider : InterfaceName
+'   (  socket = required interface (consumer side)
+'   0  ball   = provided interface (provider side)
+' <back:...> only hides the line behind a label
+
+' Browser to gateway (HTTPS, WebSocket)
+web_api -(0- gw_in : IPlatformAPI
+
+' Gateway to services (REST, WebSocket)
+gw_id -(0- idv_api : IIdentityAPI
+gw_auth -(0- idv_auth : ITokenCheck
+gw_match -(0- mp_api : <back:#F7F7F7>IMatchingAPI</back>
+gw_chat -(0- es_api : IChatAPI
+
+' Matching database (SQL)
+mp_db -(0-- DB2 : ISql
+
+' Service to service (gRPC)
+mp_mentor -(0- idv_mentor : <back:#F7F7F7>IMentorStatus</back>
+mp_pair -0)- es_pair : <back:#F7F7F7>IPairStatus</back>
+
+' Events through the outbox: dependency
+mp_event ..> es_event : <<event>>
+
+' Data and external systems
+idv_files -(0- S3 : IObjectStorage
+idv_db -(0-- DB1 : ISql
+es_db -(0-- DB3 : ISql
+idv_mail -(0- MAIL : ISmtp
+es_mail -(0- MAIL : ISmtp
+@enduml

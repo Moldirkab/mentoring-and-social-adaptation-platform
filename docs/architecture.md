@@ -23,13 +23,13 @@ External services include SMTP for email, an optional LLM and embedding API for 
 
 The component diagram illustrates the three services of the platform, the API Gateway, and their interactions.
 
-![Component Diagram](../diagrams/components-microservices.png)
+![Component Diagram](../diagrams/components-vertical.png)
 
 ## 4. Initial Architecture
 
 The application consists of four layers: presentation, edge, application, and data. The React client runs in its own web container. Each FastAPI service runs in its own Docker container, uses its own database credentials, and communicates with object storage and external services where needed.
 
-![Microservices Architecture](../diagrams/achitecture-microservices.png)
+![Deployment Diagram](../diagrams/deployment.png)
 
 ## 5. Main Components
 
